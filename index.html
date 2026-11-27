@@ -1,0 +1,841 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>dash</title>
+<!--
+  SETUP
+  1. Open index.html directly or set as Homepage in Firefox:
+     Firefox Settings > Home > Homepage and new windows > Custom URLs >
+     file:///home/YOU/devel/dash/index.html
+  2. Standalone: No Python script, systemd timer, or extension required!
+     Feeds and weather are cached in localStorage (CONFIG.feedCacheMin).
+     New tabs open instantly from local cache without making network requests.
+
+  EDIT EVERYTHING in the CONFIG object in the main script block below.
+-->
+<style>
+:root {
+  --bg:      #0b0d10;
+  --surface: #11151a;
+  --raised:  #171c23;
+  --border:  #232a33;
+  --text:    #c5cdd8;
+  --dim:     #6b7684;
+  --accent:  #b48ead;   /* focus / active: muted orchid. swap below */
+  --alert:   #d08770;   /* warnings only */
+  --gap: 8px;
+  --radius: 5px;
+}
+/* Alternate palettes: replace the block above with one of these.
+   green:  --bg:#0a0e0c; --surface:#0f1512; --raised:#151d19; --border:#1f2b25; --text:#bfd0c6; --dim:#62766a; --accent:#7fb685; --alert:#d6a35c;
+   amber:  --bg:#0e0c09; --surface:#15120d; --raised:#1c1812; --border:#2c261b; --text:#d2c7b2; --dim:#7a6f5c; --accent:#d9a441; --alert:#c9604a;
+   ice:    --bg:#0a0d12; --surface:#0f141b; --raised:#151c26; --border:#212b38; --text:#c2cfdf; --dim:#64758a; --accent:#6fa8dc; --alert:#d98b6a;
+*/
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 13px/1.45 ui-monospace, "DejaVu Sans Mono", "Liberation Mono", Menlo, Consolas, monospace;
+  display: grid; grid-template-rows: auto 1fr auto; gap: var(--gap);
+  padding: var(--gap); overflow: hidden;
+}
+a { color: inherit; text-decoration: none; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+::selection { background: var(--accent); color: var(--bg); }
+::-webkit-scrollbar { width: 6px; } ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+* { scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+
+/* ---------- wibar ---------- */
+#wibar {
+  display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 14px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 4px 6px; min-height: 34px;
+}
+#taglist, #tasklist, #pills { display: flex; gap: 4px; align-items: center; }
+#tasklist { justify-content: center; min-width: 0; overflow: hidden; }
+.tag { padding: 1px 9px; border-radius: 3px; color: var(--dim); }
+.tag.has { color: var(--text); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--dim); }
+.tag.on { background: var(--accent); color: var(--bg); text-decoration: none; font-weight: 700; }
+.task { padding: 1px 10px; border-radius: 3px; color: var(--dim); border: 1px solid transparent; white-space: nowrap; }
+.task.on { color: var(--text); border-color: var(--accent); }
+.task:hover, .tag:hover { color: var(--text); }
+.pill { display: flex; gap: 7px; align-items: center; padding: 1px 10px; background: var(--raised); border-radius: 999px; white-space: nowrap; }
+.pill .ic { color: var(--accent); }
+.pill.alert .ic { color: var(--alert); }
+button.pill:hover { outline: 1px solid var(--border); }
+
+/* ---------- tiles ---------- */
+#grid { display: grid; gap: var(--gap); min-height: 0; min-width: 0; }
+.tile {
+  display: flex; flex-direction: column; min-height: 0; min-width: 0;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  transition: border-color .15s;
+}
+.tile.hidden { display: none; }
+.tile.focus { border-color: var(--accent); }
+.tile > header {
+  display: flex; justify-content: space-between; gap: 10px; align-items: center;
+  padding: 3px 10px; background: var(--raised); border-bottom: 1px solid var(--border);
+  border-radius: var(--radius) var(--radius) 0 0; color: var(--dim); white-space: nowrap;
+}
+.tile.focus > header { color: var(--accent); }
+.tile > header .l { display: flex; gap: 7px; } .tile > header .r { overflow: hidden; text-overflow: ellipsis; }
+.body { flex: 1; min-height: 0; overflow: auto; padding: 8px 10px; }
+.dim { color: var(--dim); } .acc { color: var(--accent); } .alert { color: var(--alert); }
+
+/* feed */
+#feedbody { padding: 4px 4px; }
+#feedbody.cols2 { column-count: 2; column-gap: 14px; column-rule: 1px solid var(--border); }
+.row { display: grid; grid-template-columns: 3ch 9ch 1fr; gap: 8px; padding: 2px 6px; border-radius: 3px; break-inside: avoid; }
+.row .age { color: var(--dim); text-align: right; }
+.row .src { color: var(--accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: .85; }
+.row .ttl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row.read .ttl, .row.read .src { opacity: .4; }
+.row.sel { background: var(--raised); box-shadow: inset 2px 0 0 var(--accent); }
+.row:hover .ttl { text-decoration: underline; text-decoration-color: var(--dim); }
+#filters { display: flex; gap: 6px; flex-wrap: wrap; padding: 4px 6px 6px; border-bottom: 1px solid var(--border); margin-bottom: 4px; }
+.chip { padding: 0 8px; border: 1px solid var(--border); border-radius: 999px; color: var(--dim); }
+.chip.on { border-color: var(--accent); color: var(--accent); }
+
+/* weather */
+.wx-now { display: flex; align-items: baseline; gap: 12px; }
+.wx-big { font-size: 30px; line-height: 1; color: var(--accent); }
+.wx-t { font-size: 26px; line-height: 1; }
+.wx-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin-top: 10px; text-align: center; }
+.wx-day { padding: 4px 2px; background: var(--raised); border-radius: 3px; }
+.wx-day .g { font-size: 16px; color: var(--accent); }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 0 12px; margin-top: 8px; }
+.kv span:nth-child(odd) { color: var(--dim); }
+
+/* links */
+.linkcat { margin-bottom: 8px; } .linkcat h4 { font-weight: 400; color: var(--dim); margin-bottom: 1px; }
+.lnk { display: grid; grid-template-columns: 2ch 1fr; gap: 6px; padding: 0 4px; border-radius: 3px; }
+.lnk kbd { font: inherit; color: var(--accent); } .lnk:hover { background: var(--raised); }
+
+/* calendar */
+.cal { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; gap: 1px; }
+.cal .h { color: var(--dim); } .cal .d { padding: 1px 0; border-radius: 3px; } .cal .o { color: var(--border); }
+.cal .today { background: var(--accent); color: var(--bg); font-weight: 700; }
+.cal .wk { color: var(--dim); }
+
+/* notes */
+textarea {
+  width: 100%; height: 100%; resize: none; background: transparent; color: var(--text);
+  border: 0; outline: 0; font: inherit; line-height: 1.5;
+}
+
+/* command line */
+#cmd { display: flex; gap: 8px; align-items: center; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 3px 10px; }
+#cmd:focus-within { border-color: var(--accent); }
+#cmd .p { color: var(--accent); } #cmd input { flex: 1; background: none; border: 0; outline: 0; color: var(--text); font: inherit; caret-color: var(--accent); }
+#cmd .hint { color: var(--dim); white-space: nowrap; }
+
+/* help overlay */
+#help { position: fixed; inset: 0; display: none; place-items: center; background: rgba(0,0,0,.6); z-index: 9; }
+#help.on { display: grid; }
+#help .box { background: var(--surface); border: 1px solid var(--accent); border-radius: var(--radius); padding: 14px 20px; max-width: 520px; }
+#help h3 { color: var(--accent); font-weight: 400; margin-bottom: 8px; }
+#help .kv { grid-template-columns: 14ch 1fr; }
+
+@keyframes blink { 50% { opacity: 0; } }
+.cur { animation: blink 1.1s steps(1) infinite; color: var(--accent); }
+@media (max-width: 760px) { #tasklist { display: none; } #wibar { grid-template-columns: auto auto; justify-content: space-between; } }
+</style>
+</head>
+<body>
+
+<div id="wibar">
+  <div id="taglist"></div>
+  <div id="tasklist"></div>
+  <div id="pills"></div>
+</div>
+
+<div id="grid"></div>
+
+<div id="cmd"><span class="p">❯</span><input id="cmdin" autocomplete="off" spellcheck="false" placeholder="url, search, or alias  ( / to focus,  ? for keys )"><span class="hint" id="cmdhint"></span></div>
+
+<div id="help"><div class="box">
+  <h3>keys</h3>
+  <div class="kv">
+    <span>h j k l / ←↓↑→</span><span>move focus between tiles</span>
+    <span>j / k</span><span>feed: select item · others: scroll</span>
+    <span>enter</span><span>open selected (ctrl+enter: new tab)</span>
+    <span>f</span><span>feed: cycle source filter</span>
+    <span>m</span><span>feed: toggle read / unread</span>
+    <span>r</span><span>feed: refresh feeds</span>
+    <span>1-4</span><span>switch tag</span>
+    <span>space</span><span>cycle layout (last = maximise focus)</span>
+    <span>letter</span><span>links tile focused: open that link</span>
+    <span>/ or :</span><span>command line (esc to leave)</span>
+    <span>?</span><span>this panel</span>
+  </div>
+</div></div>
+
+<script>
+"use strict";
+/* ======================================================================
+   CONFIG - edit freely
+   ====================================================================== */
+const CONFIG = {
+  weather: { name: "bristol", lat: 51.4545, lon: -2.5879, tz: "Europe/London", cacheMin: 30 },
+  clockSeconds: false,
+  extraZones: [["nyc", "America/New_York"], ["tokyo", "Asia/Tokyo"], ["utc", "UTC"]],
+  search: "https://duckduckgo.com/?q=",
+  feedCacheMin: 30, // cache feeds in localStorage; new tabs won't refetch until expired
+  feedLimit: 120,
+  perFeed: 40,
+  feeds: [
+    { id: "arch",     name: "archnews", url: "https://archlinux.org/feeds/news/" },
+    { id: "lwn",      name: "lwn", url: "https://lwn.net/headlines/rss" },
+    { id: "cysec",    name: "cybersecuritynews", url: "https://cybersecuritynews.com/feed/" },
+    { id: "register", name: "theregister",     url: "https://www.theregister.com/headlines.atom" },
+    { id: "hn",       name: "hackernews",           url: "https://news.ycombinator.com/rss" },
+    { id: "slashdot", name: "slashdot",     url: "https://rss.slashdot.org/Slashdot/slashdotMain" },
+    { id: "bleeping", name: "bleepingcomputer",     url: "https://www.bleepingcomputer.com/feed/" },
+    { id: "arstech",  name: "arstechnica", url: "https://feeds.arstechnica.com/arstechnica/index" },
+    { id: "phoronix", name: "phoronix", url: "https://www.phoronix.com/rss.php" },
+    { id: "dw",       name: "distrowatch", url: "https://distrowatch.com/news/dw.xml" },
+  ],
+  corsProxies: [
+    url => "https://api.allorigins.win/raw?url=" + encodeURIComponent(url),
+    url => "https://corsproxy.io/?url=" + encodeURIComponent(url),
+  ],
+  // Single-key shortcuts only fire while the links tile is focused.
+  // Avoid h j k l f / : ? and digits (they are global).
+  links: [
+    ["linux", [
+      ["a", "archwiki",   "https://wiki.archlinux.org/"],
+      ["u", "aur",        "https://aur.archlinux.org/"],
+      ["e", "endeavouros","https://endeavouros.com/"],
+      ["n", "kernel.org", "https://www.kernel.org/"],
+    ]],
+    ["sec", [
+      ["b", "bleeping",   "https://www.bleepingcomputer.com/"],
+      ["c", "cve search", "https://www.cve.org/"],
+      ["o", "osv",        "https://osv.dev/"],
+    ]],
+    ["web", [
+      ["g", "github",     "https://github.com/"],
+      ["w", "bitwarden",  "https://vault.bitwarden.com/"],
+      ["m", "bbc news",   "https://www.bbc.co.uk/news"],
+      ["y", "youtube",    "https://www.youtube.com/"],
+    ]],
+  ],
+  aliases: { gh: "https://github.com/", yt: "https://www.youtube.com/", aw: "https://wiki.archlinux.org/", hn: "https://news.ycombinator.com/", dw: "https://distrowatch.com/" },
+  /* Tags. Each has a name, the tiles it shows, and layout presets cycled with Space.
+     areas = CSS grid-template-areas rows; cols/rows = grid track sizes.
+     feedCols: split the feed into 2 columns. Layout named "max" shows only the focused tile.
+     Add a layout: copy one, rename, change areas to use tile ids: feed weather links cal notes */
+  tags: [
+    { name: "home", tiles: ["feed", "weather", "links", "cal", "notes"], layouts: [
+      { name: "tile",  cols: "1.5fr 1.5fr 1fr 1fr", rows: "1.3fr 1fr",
+        areas: ["feed feed weather cal", "feed feed links notes"] },
+      { name: "fair",  cols: "1.4fr 1fr 1fr", rows: "1fr 1fr",
+        areas: ["feed weather links", "feed cal notes"] },
+      { name: "spiral", cols: "1.5fr 1fr 1fr", rows: "1fr 1fr 0.8fr",
+        areas: ["feed weather weather", "feed cal links", "feed notes links"] },
+      { name: "max" },
+    ]},
+    { name: "feeds", tiles: ["feed", "weather"], layouts: [
+      { name: "cols", cols: "1fr 22ch", rows: "1fr", areas: ["feed weather"], feedCols: true },
+      { name: "wide", cols: "1fr", rows: "1fr", areas: ["feed"], feedCols: true, only: ["feed"] },
+      { name: "max" },
+    ]},
+    { name: "links", tiles: ["links", "cal", "weather"], layouts: [
+      { name: "tile", cols: "1.6fr 1fr", rows: "1.3fr 1fr", areas: ["links cal", "links weather"] },
+      { name: "max" },
+    ]},
+    { name: "notes", tiles: ["notes", "links"], layouts: [
+      { name: "tile", cols: "2fr 1fr", rows: "1fr", areas: ["notes links"] },
+      { name: "max" },
+    ]},
+  ],
+};
+
+/* ======================================================================
+   helpers
+   ====================================================================== */
+const $ = (s, r = document) => r.querySelector(s);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
+};
+const pad = n => String(n).padStart(2, "0");
+function ago(ts) {
+  const s = Math.max(0, Date.now() / 1000 - ts);
+  if (s < 3600) return Math.max(1, Math.round(s / 60)) + "m";
+  if (s < 86400) return Math.round(s / 3600) + "h";
+  return Math.round(s / 86400) + "d";
+}
+function agoLong(ts) { const a = ago(ts); return a.endsWith("m") && +a.slice(0, -1) < 2 ? "just now" : a + " ago"; }
+
+/* ======================================================================
+   state
+   ====================================================================== */
+const S = {
+  tag: store.get("tag", 0),
+  layout: store.get("layout", {}),     // per-tag layout index
+  focus: store.get("focus", "feed"),
+  filter: "all",
+  sel: 0,
+  read: new Set(store.get("read", [])),
+};
+const TILES = {};      // id -> { node, body, meta }
+const FEED_NAMES = Object.fromEntries(CONFIG.feeds.map(f => [f.id, f.name]));
+
+// Seed feeds from localStorage, or window.FEEDS
+const cachedFeeds = store.get("feeds_cache", null);
+if (cachedFeeds && cachedFeeds.items) {
+  window.FEEDS = cachedFeeds;
+} else if (window.FEEDS && window.FEEDS.items) {
+  store.set("feeds_cache", window.FEEDS);
+}
+
+// Sync feeds & read status across tabs
+window.addEventListener("storage", e => {
+  if (e.key === "feeds_cache" && e.newValue) {
+    try { window.FEEDS = JSON.parse(e.newValue); renderFeed(); } catch (_) {}
+  }
+  if (e.key === "read" && e.newValue) {
+    try { S.read = new Set(JSON.parse(e.newValue)); renderFeed(); } catch (_) {}
+  }
+});
+
+/* ======================================================================
+   tiles
+   ====================================================================== */
+function makeTile(id, glyph, label) {
+  const node = el("section", "tile"); node.dataset.id = id;
+  const head = el("header");
+  const l = el("span", "l"); l.append(el("span", "acc", glyph), el("span", null, label));
+  const r = el("span", "r");
+  head.append(l, r);
+  const body = el("div", "body");
+  node.append(head, body);
+  node.addEventListener("mousedown", () => setFocus(id));
+  TILES[id] = { node, body, meta: r };
+  $("#grid").append(node);
+  return TILES[id];
+}
+
+/* ---- feed ---- */
+let isFetchingFeeds = false;
+
+function cleanFeedText(text) {
+  if (!text) return "";
+  const d = document.createElement("textarea");
+  d.innerHTML = text;
+  return d.value.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+}
+
+function parseFeedXml(xmlStr) {
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(xmlStr, "text/xml");
+  const parseErr = doc.querySelector("parsererror");
+  const root = parseErr ? (new DOMParser()).parseFromString(xmlStr, "text/html") : doc;
+  const items = [];
+  const entries = root.querySelectorAll("item, entry");
+  for (const node of entries) {
+    let title = "", link = "", date = null;
+    for (const ch of node.children) {
+      const name = (ch.localName || ch.tagName || "").toLowerCase();
+      if (name === "title" && !title) {
+        title = cleanFeedText(ch.textContent);
+      } else if (name === "link") {
+        const href = ch.getAttribute("href");
+        const rel = ch.getAttribute("rel");
+        if (href) {
+          if (!link || rel === "alternate") link = href;
+        } else if (ch.textContent.trim() && !link) {
+          link = ch.textContent.trim();
+        }
+      } else if (["pubdate", "published", "updated", "date"].includes(name) && !date) {
+        const d = Date.parse(ch.textContent.trim());
+        if (!isNaN(d)) date = Math.floor(d / 1000);
+      }
+    }
+    if (!link) {
+      const guid = node.querySelector("guid");
+      if (guid && /^https?:\/\//i.test(guid.textContent.trim())) link = guid.textContent.trim();
+    }
+    if (title && link) {
+      items.push({ title, link, ts: date });
+    }
+  }
+  return items;
+}
+
+async function fetchFeedItems(feed, perFeed = 40, nowSec = Math.floor(Date.now() / 1000)) {
+  // 1. Direct fetch (works if server sends open CORS, like theregister.com)
+  try {
+    const ctl = new AbortController();
+    const to = setTimeout(() => ctl.abort(), 4000);
+    const res = await fetch(feed.url, { signal: ctl.signal });
+    clearTimeout(to);
+    if (res.ok) {
+      const text = await res.text();
+      const parsed = parseFeedXml(text).slice(0, perFeed);
+      if (parsed.length > 0) {
+        return parsed.map(it => ({ ...it, src: feed.id, ts: it.ts || nowSec }));
+      }
+    }
+  } catch (_) {}
+
+  // 2. RSS-to-JSON API (fast, handles standard RSS/Atom feeds from file://)
+  try {
+    const apiUrl = "https://api.rss2json.com/v1/api.json?rss_url=" + encodeURIComponent(feed.url);
+    const ctl = new AbortController();
+    const to = setTimeout(() => ctl.abort(), 6000);
+    const res = await fetch(apiUrl, { signal: ctl.signal });
+    clearTimeout(to);
+    if (res.ok) {
+      const data = await res.json();
+      if (data.status === "ok" && data.items && data.items.length) {
+        return data.items.slice(0, perFeed).map(it => {
+          let ts = null;
+          if (it.pubDate) {
+            const d = Date.parse(it.pubDate.replace(" ", "T") + (it.pubDate.includes("Z") || it.pubDate.includes("+") ? "" : "Z"));
+            if (!isNaN(d)) ts = Math.floor(d / 1000);
+            else {
+              const d2 = Date.parse(it.pubDate);
+              if (!isNaN(d2)) ts = Math.floor(d2 / 1000);
+            }
+          }
+          return {
+            title: cleanFeedText(it.title),
+            link: it.link,
+            ts: ts || nowSec,
+            src: feed.id,
+          };
+        });
+      }
+    }
+  } catch (_) {}
+
+  // 3. Raw CORS XML Proxy fallback (bypasses rss2json rate limits)
+  try {
+    const proxyUrl = "https://corsproxy.net/?url=" + encodeURIComponent(feed.url);
+    const ctl = new AbortController();
+    const to = setTimeout(() => ctl.abort(), 7000);
+    const res = await fetch(proxyUrl, { signal: ctl.signal });
+    clearTimeout(to);
+    if (res.ok) {
+      const text = await res.text();
+      const parsed = parseFeedXml(text).slice(0, perFeed);
+      if (parsed.length > 0) {
+        return parsed.map(it => ({ ...it, src: feed.id, ts: it.ts || nowSec }));
+      }
+    }
+  } catch (_) {}
+
+  throw new Error("Unable to fetch feed");
+}
+
+async function loadFeeds(force = false) {
+  if (isFetchingFeeds) return;
+  const cached = store.get("feeds_cache", null) || window.FEEDS;
+  const nowSec = Math.floor(Date.now() / 1000);
+  const cacheMin = CONFIG.feedCacheMin || 30;
+
+  // Use cached data immediately if available
+  if (cached && !window.FEEDS) {
+    window.FEEDS = cached;
+    renderFeed();
+  }
+
+  // If cache is fresh, do NOT fetch on new tabs
+  if (!force && cached && cached.updated && (nowSec - cached.updated < cacheMin * 60)) {
+    return;
+  }
+
+  // Prevent duplicate concurrent fetches across tabs
+  const lock = store.get("feeds_fetching_lock", 0);
+  if (!force && (Date.now() - lock < 60000)) {
+    return;
+  }
+  store.set("feeds_fetching_lock", Date.now());
+
+  isFetchingFeeds = true;
+  if (TILES.feed) renderFeed();
+
+  const allItems = [];
+  const status = {};
+  const perFeed = CONFIG.perFeed || 40;
+
+  await Promise.allSettled(CONFIG.feeds.map(async feed => {
+    if (!feed.url) return;
+    try {
+      const items = await fetchFeedItems(feed, perFeed, nowSec);
+      allItems.push(...items);
+      status[feed.id] = { ok: true, count: items.length };
+    } catch (err) {
+      status[feed.id] = { ok: false, error: String(err).slice(0, 100) };
+    }
+  }));
+
+  isFetchingFeeds = false;
+  store.set("feeds_fetching_lock", 0);
+
+  if (allItems.length > 0) {
+    allItems.sort((a, b) => (b.ts || 0) - (a.ts || 0));
+    const payload = { updated: nowSec, status, items: allItems };
+    window.FEEDS = payload;
+    store.set("feeds_cache", payload);
+  }
+  renderFeed();
+}
+
+function visibleItems() {
+  const d = window.FEEDS;
+  if (!d || !d.items) return [];
+  return d.items.filter(i => S.filter === "all" || i.src === S.filter).slice(0, CONFIG.feedLimit);
+}
+function renderFeed() {
+  const t = TILES.feed, d = window.FEEDS;
+  t.body.textContent = ""; t.body.id = "feedbody";
+  if (!d || !d.items || !d.items.length) {
+    t.meta.textContent = isFetchingFeeds ? "updating…" : "no data";
+    const m = el("div", "dim"); m.style.padding = "8px";
+    if (isFetchingFeeds) {
+      m.append("fetching feeds in background…");
+    } else {
+      m.append("no feeds cached · ");
+      const btn = el("button", "acc", "fetch now");
+      btn.onclick = () => loadFeeds(true);
+      m.append(btn);
+    }
+    t.body.append(m); return;
+  }
+  const items = visibleItems();
+  const unread = items.filter(i => !S.read.has(i.link)).length;
+  t.meta.textContent = unread + " unread · updated " + agoLong(d.updated) + (isFetchingFeeds ? " · updating…" : "");
+  if (Date.now() / 1000 - d.updated > 6 * 3600) t.meta.classList.add("alert"); else t.meta.classList.remove("alert");
+
+  const f = el("div"); f.id = "filters";
+  [["all", "all"], ...CONFIG.feeds.map(x => [x.id, x.name])].forEach(([id, name]) => {
+    const c = el("button", "chip" + (S.filter === id ? " on" : ""), name);
+    c.onclick = () => { S.filter = id; S.sel = 0; renderFeed(); };
+    f.append(c);
+  });
+  const list = el("div"); list.id = "rows";
+  if (S.sel >= items.length) S.sel = Math.max(0, items.length - 1);
+  items.forEach((it, i) => {
+    const a = el("a", "row" + (S.read.has(it.link) ? " read" : "") + (i === S.sel ? " sel" : ""));
+    a.href = it.link; a.title = it.title;
+    a.append(el("span", "age", ago(it.ts)), el("span", "src", FEED_NAMES[it.src] || it.src), el("span", "ttl", it.title));
+    a.addEventListener("click", () => markRead(it.link, a));
+    a.addEventListener("auxclick", () => markRead(it.link, a)); // Middle-click support
+    a.addEventListener("mouseenter", () => { S.sel = i; highlightSel(); });
+    list.append(a);
+  });
+  t.body.append(f, list);
+  const cols2 = !!currentLayout().feedCols;
+  list.style.columnCount = cols2 ? 2 : ""; list.style.columnGap = cols2 ? "14px" : ""; list.style.columnRule = cols2 ? "1px solid var(--border)" : "";
+}
+function highlightSel() {
+  const rows = $("#rows"); if (!rows) return;
+  [...rows.children].forEach((r, i) => r.classList.toggle("sel", i === S.sel));
+}
+function updateUnreadCount() {
+  const t = TILES.feed, d = window.FEEDS;
+  if (!t || !d || !d.items) return;
+  const items = visibleItems();
+  const unread = items.filter(i => !S.read.has(i.link)).length;
+  t.meta.textContent = unread + " unread · updated " + agoLong(d.updated) + (isFetchingFeeds ? " · updating…" : "");
+}
+function markRead(link, rowEl) {
+  S.read.add(link);
+  store.set("read", [...S.read].slice(-1500));
+  if (rowEl) rowEl.classList.add("read");
+  updateUnreadCount();
+}
+function toggleRead(link, rowEl) {
+  if (S.read.has(link)) S.read.delete(link); else S.read.add(link);
+  store.set("read", [...S.read].slice(-1500));
+  if (rowEl) rowEl.classList.toggle("read", S.read.has(link));
+  updateUnreadCount();
+}
+
+/* ---- weather ---- */
+const WX = { // WMO code -> [glyph, text]
+  0: ["☀", "clear"], 1: ["☀", "mostly clear"], 2: ["⛅", "part cloud"], 3: ["☁", "overcast"],
+  45: ["≋", "fog"], 48: ["≋", "rime fog"], 51: ["☂", "drizzle"], 53: ["☂", "drizzle"], 55: ["☂", "heavy drizzle"],
+  61: ["☂", "light rain"], 63: ["☂", "rain"], 65: ["☂", "heavy rain"], 66: ["☂", "freezing rain"], 67: ["☂", "freezing rain"],
+  71: ["❄", "light snow"], 73: ["❄", "snow"], 75: ["❄", "heavy snow"], 77: ["❄", "snow grains"],
+  80: ["☂", "showers"], 81: ["☂", "showers"], 82: ["☂", "violent showers"], 85: ["❄", "snow showers"], 86: ["❄", "snow showers"],
+  95: ["⚡", "thunderstorm"], 96: ["⚡", "thunder + hail"], 99: ["⚡", "thunder + hail"],
+};
+const wx = c => WX[c] || ["?", "unknown"];
+const compass = d => ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][Math.round(d / 45) % 8];
+let weatherData = null;
+
+async function loadWeather() {
+  const w = CONFIG.weather, key = "wx:" + w.lat + "," + w.lon;
+  const cached = store.get(key, null);
+  if (cached && Date.now() - cached.t < w.cacheMin * 60000) { weatherData = cached.d; weatherData.stale = false; return renderWeather(); }
+  const url = "https://api.open-meteo.com/v1/forecast?latitude=" + w.lat + "&longitude=" + w.lon +
+    "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,wind_direction_10m,relative_humidity_2m" +
+    "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max" +
+    "&timezone=" + encodeURIComponent(w.tz) + "&wind_speed_unit=mph&forecast_days=5";
+  try {
+    const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 8000);
+    const r = await fetch(url, { signal: ctl.signal }); clearTimeout(to);
+    if (!r.ok) throw new Error(r.status);
+    weatherData = await r.json(); weatherData.stale = false;
+    store.set(key, { t: Date.now(), d: weatherData });
+  } catch (e) {
+    weatherData = cached ? Object.assign(cached.d, { stale: true }) : null;
+  }
+  renderWeather();
+}
+function renderWeather() {
+  const t = TILES.weather, d = weatherData, pill = $("#pill-wx");
+  t.body.textContent = "";
+  if (!d) {
+    t.meta.textContent = "offline"; t.body.append(el("div", "alert", "weather offline"), el("div", "dim", "will retry on next load"));
+    if (pill) { pill.classList.add("alert"); pill.lastChild.textContent = "offline"; pill.firstChild.textContent = "⚠"; }
+    return;
+  }
+  const c = d.current, [g, txt] = wx(c.weather_code);
+  t.meta.textContent = CONFIG.weather.name + (d.stale ? " · stale" : "");
+  const now = el("div", "wx-now");
+  now.append(el("span", "wx-big", g), el("span", "wx-t", Math.round(c.temperature_2m) + "°C"), el("span", "dim", txt));
+  const kv = el("div", "kv");
+  const rows = [
+    ["feels", Math.round(c.apparent_temperature) + "°C"],
+    ["wind", Math.round(c.wind_speed_10m) + " mph " + compass(c.wind_direction_10m)],
+    ["humid", c.relative_humidity_2m + "%"],
+    ["today", Math.round(d.daily.temperature_2m_min[0]) + "° / " + Math.round(d.daily.temperature_2m_max[0]) + "°  ·  rain " + (d.daily.precipitation_probability_max[0] ?? 0) + "%"],
+  ];
+  rows.forEach(([k, v]) => kv.append(el("span", null, k), el("span", null, v)));
+  const strip = el("div", "wx-grid");
+  d.daily.time.forEach((day, i) => {
+    const dt = new Date(day + "T12:00:00");
+    const cell = el("div", "wx-day");
+    cell.append(el("div", "dim", i === 0 ? "today" : dt.toLocaleDateString("en-GB", { weekday: "short" }).toLowerCase()),
+      el("div", "g", wx(d.daily.weather_code[i])[0]),
+      el("div", null, Math.round(d.daily.temperature_2m_max[i]) + "°"),
+      el("div", "dim", Math.round(d.daily.temperature_2m_min[i]) + "°"));
+    strip.append(cell);
+  });
+  t.body.append(now, kv, strip);
+  if (pill) { pill.classList.remove("alert"); pill.firstChild.textContent = g; pill.lastChild.textContent = Math.round(c.temperature_2m) + "°C"; }
+}
+
+/* ---- links ---- */
+function renderLinks() {
+  const t = TILES.links; t.body.textContent = ""; t.meta.textContent = "press key when focused";
+  CONFIG.links.forEach(([cat, list]) => {
+    const box = el("div", "linkcat"); box.append(el("h4", null, "─ " + cat));
+    list.forEach(([k, name, url]) => {
+      const a = el("a", "lnk"); a.href = url; a.append(el("kbd", null, k), el("span", null, name)); box.append(a);
+    });
+    t.body.append(box);
+  });
+}
+
+/* ---- calendar ---- */
+function renderCal() {
+  const t = TILES.cal, now = new Date(), y = now.getFullYear(), m = now.getMonth();
+  t.body.textContent = "";
+  const doy = Math.floor((now - new Date(y, 0, 0)) / 86400000);
+  const total = (y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0)) ? 366 : 365;
+  t.meta.textContent = now.toLocaleDateString("en-GB", { month: "long", year: "numeric" }).toLowerCase();
+  const g = el("div", "cal");
+  ["m", "t", "w", "t", "f", "s", "s"].forEach(d => g.append(el("div", "h", d)));
+  const first = (new Date(y, m, 1).getDay() + 6) % 7, days = new Date(y, m + 1, 0).getDate();
+  for (let i = 0; i < first; i++) g.append(el("div", "d"));
+  for (let d = 1; d <= days; d++) g.append(el("div", "d" + (d === now.getDate() ? " today" : ""), d));
+  const info = el("div", "kv"); info.style.marginTop = "10px";
+  info.append(el("span", null, "day"), el("span", null, doy + " / " + total));
+  CONFIG.extraZones.forEach(([n, tz]) => {
+    const s = new Date().toLocaleTimeString("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit" });
+    info.append(el("span", null, n), el("span", null, s));
+  });
+  t.body.append(g, info);
+}
+
+/* ---- notes ---- */
+function renderNotes() {
+  const t = TILES.notes; t.body.textContent = ""; t.body.style.padding = "6px 10px";
+  const ta = el("textarea"); ta.value = store.get("notes", ""); ta.spellcheck = false;
+  ta.placeholder = "scratchpad · autosaves locally";
+  ta.addEventListener("input", () => { store.set("notes", ta.value); t.meta.textContent = "saved " + pad(new Date().getHours()) + ":" + pad(new Date().getMinutes()); });
+  ta.addEventListener("focus", () => setFocus("notes"));
+  t.body.append(ta); t.meta.textContent = "plain text";
+}
+
+/* ======================================================================
+   wibar
+   ====================================================================== */
+const currentTag = () => CONFIG.tags[S.tag];
+const currentLayout = () => currentTag().layouts[S.layout[S.tag] || 0];
+
+function renderWibar() {
+  const tl = $("#taglist"); tl.textContent = "";
+  CONFIG.tags.forEach((tag, i) => {
+    const b = el("button", "tag" + (i === S.tag ? " on" : " has"), (i + 1) + ":" + tag.name);
+    b.onclick = () => setTag(i); tl.append(b);
+  });
+  const tk = $("#tasklist"); tk.textContent = "";
+  currentTag().tiles.forEach(id => {
+    const b = el("button", "task" + (id === S.focus ? " on" : ""), id); b.onclick = () => setFocus(id); tk.append(b);
+  });
+}
+function buildPills() {
+  const p = $("#pills"); p.textContent = "";
+  const mk = (id, ic, val, btn) => { const e = el(btn ? "button" : "div", "pill"); if (id) e.id = id; e.append(el("span", "ic", ic), el("span", null, val)); p.append(e); return e; };
+  mk("pill-wx", "…", "--");
+  mk("pill-date", "▦", "");
+  mk("pill-clock", "◷", "");
+  const lb = mk("pill-layout", "▤", "", true); lb.title = "cycle layout (space)"; lb.onclick = cycleLayout;
+  tickClock();
+}
+function tickClock() {
+  const n = new Date();
+  $("#pill-date").lastChild.textContent = n.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }).toLowerCase().replace(",", "");
+  $("#pill-clock").lastChild.textContent = pad(n.getHours()) + ":" + pad(n.getMinutes()) + (CONFIG.clockSeconds ? ":" + pad(n.getSeconds()) : "");
+}
+
+/* ======================================================================
+   layout + focus
+   ====================================================================== */
+function applyLayout() {
+  const tag = currentTag(), L = currentLayout(), grid = $("#grid");
+  const shown = L.name === "max" ? [S.focus] : (L.only || tag.tiles);
+  Object.entries(TILES).forEach(([id, t]) => {
+    t.node.classList.toggle("hidden", !shown.includes(id));
+    t.node.style.gridArea = L.name === "max" ? "t" : id;
+  });
+  if (L.name === "max") {
+    grid.style.gridTemplateColumns = "1fr"; grid.style.gridTemplateRows = "1fr"; grid.style.gridTemplateAreas = '"t"';
+  } else {
+    grid.style.gridTemplateColumns = L.cols; grid.style.gridTemplateRows = L.rows;
+    grid.style.gridTemplateAreas = L.areas.map(r => '"' + r + '"').join(" ");
+  }
+  const lb = $("#pill-layout"); if (lb) lb.lastChild.textContent = L.name;
+  if (!shown.includes(S.focus)) S.focus = shown[0];
+  renderFeed(); renderWibar(); paintFocus();
+}
+function cycleLayout() {
+  const n = currentTag().layouts.length;
+  S.layout[S.tag] = ((S.layout[S.tag] || 0) + 1) % n; store.set("layout", S.layout); applyLayout();
+}
+function setTag(i) {
+  if (i < 0 || i >= CONFIG.tags.length) return;
+  S.tag = i; store.set("tag", i);
+  if (!currentTag().tiles.includes(S.focus)) S.focus = currentTag().tiles[0];
+  applyLayout();
+}
+function setFocus(id) {
+  if (!TILES[id] || TILES[id].node.classList.contains("hidden")) return;
+  S.focus = id; store.set("focus", id);
+  if (currentLayout().name === "max") applyLayout(); else { paintFocus(); renderWibar(); }
+}
+function paintFocus() {
+  Object.entries(TILES).forEach(([id, t]) => t.node.classList.toggle("focus", id === S.focus));
+}
+function moveFocus(dx, dy) {
+  const cur = TILES[S.focus]; if (!cur) return;
+  const a = cur.node.getBoundingClientRect(), ac = [a.left + a.width / 2, a.top + a.height / 2];
+  let best = null, bd = Infinity;
+  Object.entries(TILES).forEach(([id, t]) => {
+    if (id === S.focus || t.node.classList.contains("hidden")) return;
+    const r = t.node.getBoundingClientRect(), c = [r.left + r.width / 2, r.top + r.height / 2];
+    const vx = c[0] - ac[0], vy = c[1] - ac[1];
+    if (dx && Math.sign(vx) !== dx) return;
+    if (dy && Math.sign(vy) !== dy) return;
+    const d = dx ? Math.abs(vx) + Math.abs(vy) * 2.5 : Math.abs(vy) + Math.abs(vx) * 2.5;
+    if (d < bd) { bd = d; best = id; }
+  });
+  if (best) setFocus(best);
+}
+
+/* ======================================================================
+   command line
+   ====================================================================== */
+function go(url, newTab) { if (newTab) window.open(url, "_blank", "noopener"); else location.href = url; }
+function runCommand(raw) {
+  const q = raw.trim().replace(/^[:\/]/, ""); if (!q) return;
+  if (q === "r" || q === "refresh") return loadFeeds(true);
+  const [head, ...rest] = q.split(/\s+/);
+  if (CONFIG.aliases[head] && !rest.length) return go(CONFIG.aliases[head]);
+  if (/^https?:\/\//i.test(q)) return go(q);
+  if (/^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(q)) return go("https://" + q);
+  go(CONFIG.search + encodeURIComponent(q));
+}
+
+/* ======================================================================
+   keys
+   ====================================================================== */
+document.addEventListener("keydown", e => {
+  const typing = /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName);
+  if (e.key === "Escape") { $("#help").classList.remove("on"); if (typing) document.activeElement.blur(); return; }
+  if (typing) return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key;
+  if (k === "?") { $("#help").classList.toggle("on"); return; }
+  if (k === "/" || k === ":") { e.preventDefault(); $("#cmdin").focus(); return; }
+  if (/^[1-9]$/.test(k)) return setTag(+k - 1);
+  if (k === " ") { e.preventDefault(); return cycleLayout(); }
+  const dir = { h: [-1, 0], ArrowLeft: [-1, 0], l: [1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[k];
+  if (dir) { e.preventDefault(); return moveFocus(...dir); }
+
+  if (S.focus === "feed") {
+    const items = visibleItems(), rows = $("#rows");
+    if (k === "j" || k === "k") {
+      e.preventDefault(); S.sel = Math.min(items.length - 1, Math.max(0, S.sel + (k === "j" ? 1 : -1)));
+      highlightSel(); const r = rows && rows.children[S.sel]; if (r) r.scrollIntoView({ block: "nearest" }); return;
+    }
+    if (k === "Enter" && items[S.sel]) { markRead(items[S.sel].link); return go(items[S.sel].link, e.shiftKey); }
+    if (k === "f") {
+      const ids = ["all", ...CONFIG.feeds.map(f => f.id)]; S.filter = ids[(ids.indexOf(S.filter) + 1) % ids.length]; S.sel = 0; return renderFeed();
+    }
+    if (k === "m" && items[S.sel]) {
+      e.preventDefault();
+      toggleRead(items[S.sel].link, rows && rows.children[S.sel]);
+      return;
+    }
+    if (k === "r") {
+      e.preventDefault(); return loadFeeds(true);
+    }
+  } else if (k === "j" || k === "k") {
+    e.preventDefault(); TILES[S.focus].body.scrollBy(0, k === "j" ? 60 : -60); return;
+  }
+
+  if (S.focus === "links") {
+    for (const [, list] of CONFIG.links) for (const [key, , url] of list) if (key === k) return go(url);
+  }
+});
+document.addEventListener("keydown", e => {   // ctrl+enter = new tab (works from feed)
+  if (e.key === "Enter" && e.ctrlKey && S.focus === "feed") { const it = visibleItems()[S.sel]; if (it) { markRead(it.link); go(it.link, true); renderFeed(); } }
+});
+$("#cmdin").addEventListener("keydown", e => { if (e.key === "Enter") { runCommand(e.target.value); e.target.value = ""; } });
+$("#cmdin").addEventListener("input", e => {
+  const h = e.target.value.trim().split(/\s+/)[0];
+  $("#cmdhint").textContent = CONFIG.aliases[h] ? "→ " + CONFIG.aliases[h].replace(/^https?:\/\//, "") : "";
+});
+$("#help").addEventListener("click", () => $("#help").classList.remove("on"));
+
+/* ======================================================================
+   boot
+   ====================================================================== */
+makeTile("feed", "≡", "feed"); makeTile("weather", "◐", "weather"); makeTile("links", "↗", "links");
+makeTile("cal", "▦", "calendar"); makeTile("notes", "✎", "notes");
+buildPills(); renderLinks(); renderCal(); renderNotes();
+if (S.tag >= CONFIG.tags.length) S.tag = 0;
+if (!TILES[S.focus]) S.focus = "feed";
+applyLayout();
+loadWeather();
+loadFeeds();
+setInterval(tickClock, CONFIG.clockSeconds ? 1000 : 15000);
+setInterval(renderCal, 600000);
+setInterval(() => { renderFeed(); }, 120000);
+setInterval(loadWeather, CONFIG.weather.cacheMin * 60000);
+setInterval(() => { loadFeeds(); }, (CONFIG.feedCacheMin || 30) * 60000);
+</script>
+</body>
+</html>
