@@ -167,7 +167,7 @@ textarea {
 
 <div id="grid"></div>
 
-<div id="cmd"><span class="p">❯</span><input id="cmdin" autocomplete="off" spellcheck="false" placeholder="url, search, or alias  ( / to focus,  ? for keys )"><span class="hint" id="cmdhint"></span></div>
+<div id="cmd"><span class="p">❯</span><input id="cmdin" autocomplete="off" spellcheck="false" placeholder="url or search  ( / to focus,  ? for keys )"></div>
 
 <div id="help"><div class="box">
   <h3>keys</h3>
@@ -238,7 +238,6 @@ const CONFIG = {
       ["y", "youtube",    "https://www.youtube.com/"],
     ]],
   ],
-  aliases: { gh: "https://github.com/", yt: "https://www.youtube.com/", aw: "https://wiki.archlinux.org/", hn: "https://news.ycombinator.com/", dw: "https://distrowatch.com/" },
   /* Tags. Each has a name, the tiles it shows, and layout presets cycled with Space.
      areas = CSS grid-template-areas rows; cols/rows = grid track sizes.
      feedCols: split the feed into 2 columns. Layout named "max" shows only the focused tile.
@@ -859,8 +858,6 @@ function go(url, newTab) { if (newTab) window.open(url, "_blank", "noopener"); e
 function runCommand(raw) {
   const q = raw.trim().replace(/^[:\/]/, ""); if (!q) return;
   if (q === "r" || q === "refresh") return loadFeeds(true);
-  const [head, ...rest] = q.split(/\s+/);
-  if (CONFIG.aliases[head] && !rest.length) return go(CONFIG.aliases[head]);
   if (/^https?:\/\//i.test(q)) return go(q);
   if (/^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(q)) return go("https://" + q);
   go(CONFIG.search + encodeURIComponent(q));
@@ -912,10 +909,6 @@ document.addEventListener("keydown", e => {   // ctrl+enter = new tab (works fro
   if (e.key === "Enter" && e.ctrlKey && S.focus === "feed") { const it = visibleItems()[S.sel]; if (it) { markRead(it.link); go(it.link, true); renderFeed(); } }
 });
 $("#cmdin").addEventListener("keydown", e => { if (e.key === "Enter") { runCommand(e.target.value); e.target.value = ""; } });
-$("#cmdin").addEventListener("input", e => {
-  const h = e.target.value.trim().split(/\s+/)[0];
-  $("#cmdhint").textContent = CONFIG.aliases[h] ? "→ " + CONFIG.aliases[h].replace(/^https?:\/\//, "") : "";
-});
 $("#help").addEventListener("click", () => $("#help").classList.remove("on"));
 
 /* ======================================================================
