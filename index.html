@@ -68,6 +68,17 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .pill.alert .ic { color: var(--alert); }
 button.pill:hover { outline: 1px solid var(--border); }
 
+/* bottom row: command bar + accent swatches, side by side */
+#bottom { display: grid; grid-template-columns: 1fr auto; gap: var(--gap); }
+#swatches {
+  display: grid; grid-template-columns: repeat(5, 18px); grid-template-rows: repeat(2, 1fr); gap: 1px;
+  padding: 0; overflow: hidden;
+  background: var(--border); border: 1px solid var(--border); border-radius: var(--radius);
+}
+.sw { padding: 0; background: var(--c); border-radius: 0; opacity: .6; transition: opacity .1s; }
+.sw:hover { opacity: 1; }
+.sw.on { opacity: 1; outline: 1px solid var(--text); outline-offset: -2px; }
+
 /* ---------- tiles ---------- */
 #grid { display: grid; gap: var(--gap); min-height: 0; min-width: 0; }
 .tile {
@@ -167,7 +178,10 @@ textarea {
 
 <div id="grid"></div>
 
-<div id="cmd"><span class="p">❯</span><input id="cmdin" autocomplete="off" spellcheck="false" placeholder="url or search  ( / to focus,  ? for keys )"></div>
+<div id="bottom">
+  <div id="cmd"><span class="p">❯</span><input id="cmdin" autocomplete="off" spellcheck="false" placeholder="url or search  ( / to focus,  ? for keys )"></div>
+  <div id="swatches" title="accent colour"></div>
+</div>
 
 <div id="help"><div class="box">
   <h3>keys</h3>
@@ -196,6 +210,11 @@ const CONFIG = {
   // The chosen city is saved in localStorage under "wx_city".
   weather: { tz: "auto", cacheMin: 30 },
   clockSeconds: false,
+  // Accent swatches shown in the top bar (5 per row, two rows). First is the default.
+  accents: [
+    ["orchid", "#b48ead"], ["rose",   "#d98ca8"], ["crimson", "#c0566b"], ["orange", "#d08770"], ["amber",  "#d9a441"],
+    ["green",  "#7fb685"], ["teal",   "#6fb8b0"], ["ice",     "#6fa8dc"], ["violet", "#8f7fd1"], ["silver", "#aab4c0"],
+  ],
   extraZones: [["nyc", "America/New_York"], ["tokyo", "Asia/Tokyo"], ["utc", "UTC"]],
   search: "https://duckduckgo.com/?q=",
   feedCacheMin: 30, // cache feeds in localStorage; new tabs won't refetch until expired
@@ -317,6 +336,7 @@ window.addEventListener("storage", e => {
     try { S.read = new Set(JSON.parse(e.newValue)); renderFeed(); } catch (_) {}
   }
   if (e.key === "wx_city" && !picking) loadWeather();
+  if (e.key === "accent" && e.newValue) { try { applyAccent(JSON.parse(e.newValue)); } catch (_) {} }
 });
 
 /* ======================================================================
@@ -791,6 +811,19 @@ function buildPills() {
   const lb = mk("pill-layout", "▤", "", true); lb.title = "cycle layout (space)"; lb.onclick = cycleLayout;
   tickClock();
 }
+function buildSwatches() {
+  const sw = $("#swatches"); sw.textContent = "";
+  CONFIG.accents.forEach(([name, hex]) => {
+    const b = el("button", "sw"); b.style.setProperty("--c", hex); b.dataset.hex = hex; b.title = name;
+    b.onclick = () => applyAccent(hex, true);
+    sw.append(b);
+  });
+}
+function applyAccent(hex, save) {
+  document.documentElement.style.setProperty("--accent", hex);
+  document.querySelectorAll(".sw").forEach(b => b.classList.toggle("on", b.dataset.hex === hex));
+  if (save) store.set("accent", hex);
+}
 function tickClock() {
   const n = new Date();
   $("#pill-date").lastChild.textContent = n.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }).toLowerCase().replace(",", "");
@@ -916,7 +949,8 @@ $("#help").addEventListener("click", () => $("#help").classList.remove("on"));
    ====================================================================== */
 makeTile("feed", "≡", "feed"); makeTile("weather", "◐", "weather"); makeTile("links", "↗", "links");
 makeTile("cal", "▦", "calendar"); makeTile("notes", "✎", "notes");
-buildPills(); renderLinks(); renderCal(); renderNotes();
+buildPills(); buildSwatches(); applyAccent(store.get("accent", CONFIG.accents[0][1]));
+renderLinks(); renderCal(); renderNotes();
 if (S.tag >= CONFIG.tags.length) S.tag = 0;
 if (!TILES[S.focus]) S.focus = "feed";
 applyLayout();
