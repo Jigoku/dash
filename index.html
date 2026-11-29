@@ -12,6 +12,8 @@
   2. Standalone: No Python script, systemd timer, or extension required!
      Feeds and weather are cached in localStorage (CONFIG.feedCacheMin).
      New tabs open instantly from local cache without making network requests.
+  3. Weather city: click "set city" in the weather tile header, type a city,
+     press enter, pick a result. It is saved in localStorage (persists like notes).
 
   EDIT EVERYTHING in the CONFIG object in the main script block below.
 -->
@@ -108,6 +110,17 @@ button.pill:hover { outline: 1px solid var(--border); }
 .wx-day .g { font-size: 16px; color: var(--accent); }
 .kv { display: grid; grid-template-columns: auto 1fr; gap: 0 12px; margin-top: 8px; }
 .kv span:nth-child(odd) { color: var(--dim); }
+.citybtn { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--dim); }
+.citybtn:hover { text-decoration-color: var(--accent); }
+#cityin {
+  width: 100%; background: var(--raised); color: var(--text); border: 1px solid var(--border);
+  border-radius: 3px; padding: 3px 8px; outline: 0; font: inherit; caret-color: var(--accent);
+}
+#cityin:focus { border-color: var(--accent); }
+.cityres { margin-top: 6px; display: flex; flex-direction: column; gap: 1px; }
+.cityopt { display: block; width: 100%; text-align: left; padding: 2px 6px; border-radius: 3px; }
+.cityopt:hover { background: var(--raised); box-shadow: inset 2px 0 0 var(--accent); }
+.cityopt .dim { margin-left: 6px; }
 
 /* links */
 .linkcat { margin-bottom: 8px; } .linkcat h4 { font-weight: 400; color: var(--dim); margin-bottom: 1px; }
@@ -179,7 +192,9 @@ textarea {
    CONFIG - edit freely
    ====================================================================== */
 const CONFIG = {
-  weather: { name: "bristol", lat: 51.4545, lon: -2.5879, tz: "Europe/London", cacheMin: 30 },
+  // City is no longer hardcoded: click "set city" in the weather tile.
+  // The chosen city is saved in localStorage under "wx_city".
+  weather: { tz: "auto", cacheMin: 30 },
   clockSeconds: false,
   extraZones: [["nyc", "America/New_York"], ["tokyo", "Asia/Tokyo"], ["utc", "UTC"]],
   search: "https://duckduckgo.com/?q=",
@@ -294,7 +309,7 @@ if (cachedFeeds && cachedFeeds.items) {
   store.set("feeds_cache", window.FEEDS);
 }
 
-// Sync feeds & read status across tabs
+// Sync feeds, read status and weather city across tabs
 window.addEventListener("storage", e => {
   if (e.key === "feeds_cache" && e.newValue) {
     try { window.FEEDS = JSON.parse(e.newValue); renderFeed(); } catch (_) {}
@@ -302,6 +317,7 @@ window.addEventListener("storage", e => {
   if (e.key === "read" && e.newValue) {
     try { S.read = new Set(JSON.parse(e.newValue)); renderFeed(); } catch (_) {}
   }
+  if (e.key === "wx_city" && !picking) loadWeather();
 });
 
 /* ======================================================================
@@ -571,15 +587,33 @@ const WX = { // WMO code -> [glyph, text]
 const wx = c => WX[c] || ["?", "unknown"];
 const compass = d => ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][Math.round(d / 45) % 8];
 let weatherData = null;
+let picking = false;   // true while the city picker is open (stops re-renders clobbering it)
+
+// Saved city: { name, lat, lon } in localStorage under "wx_city"
+const getCity = () => {
+  const c = store.get("wx_city", null);
+  return c && typeof c.lat === "number" && typeof c.lon === "number" ? c : null;
+};
+
+function setCityMeta(t, label, stale) {
+  t.meta.textContent = "";
+  const b = el("button", "citybtn", label);
+  b.title = "click to change city";
+  b.onclick = e => { e.stopPropagation(); setFocus("weather"); openCityPicker(); };
+  t.meta.append(b);
+  if (stale) t.meta.append(" · stale");
+}
 
 async function loadWeather() {
-  const w = CONFIG.weather, key = "wx:" + w.lat + "," + w.lon;
+  const city = getCity();
+  if (!city) { weatherData = null; return renderWeather(); }
+  const w = CONFIG.weather, key = "wx:" + city.lat + "," + city.lon;
   const cached = store.get(key, null);
   if (cached && Date.now() - cached.t < w.cacheMin * 60000) { weatherData = cached.d; weatherData.stale = false; return renderWeather(); }
-  const url = "https://api.open-meteo.com/v1/forecast?latitude=" + w.lat + "&longitude=" + w.lon +
+  const url = "https://api.open-meteo.com/v1/forecast?latitude=" + city.lat + "&longitude=" + city.lon +
     "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,wind_direction_10m,relative_humidity_2m" +
     "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max" +
-    "&timezone=" + encodeURIComponent(w.tz) + "&wind_speed_unit=mph&forecast_days=5";
+    "&timezone=" + encodeURIComponent(w.tz || "auto") + "&wind_speed_unit=mph&forecast_days=5";
   try {
     const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 8000);
     const r = await fetch(url, { signal: ctl.signal }); clearTimeout(to);
@@ -591,16 +625,27 @@ async function loadWeather() {
   }
   renderWeather();
 }
+
 function renderWeather() {
-  const t = TILES.weather, d = weatherData, pill = $("#pill-wx");
+  if (picking) return;
+  const t = TILES.weather, d = weatherData, pill = $("#pill-wx"), city = getCity();
   t.body.textContent = "";
+  if (!city) {
+    setCityMeta(t, "set city");
+    const m = el("div", "dim"); m.append("no city set · ");
+    const b = el("button", "acc", "set city"); b.onclick = openCityPicker;
+    m.append(b); t.body.append(m);
+    if (pill) { pill.classList.remove("alert"); pill.firstChild.textContent = "☂"; pill.lastChild.textContent = "set city"; }
+    return;
+  }
   if (!d) {
-    t.meta.textContent = "offline"; t.body.append(el("div", "alert", "weather offline"), el("div", "dim", "will retry on next load"));
+    setCityMeta(t, city.name);
+    t.body.append(el("div", "alert", "weather offline"), el("div", "dim", "will retry on next load"));
     if (pill) { pill.classList.add("alert"); pill.lastChild.textContent = "offline"; pill.firstChild.textContent = "⚠"; }
     return;
   }
   const c = d.current, [g, txt] = wx(c.weather_code);
-  t.meta.textContent = CONFIG.weather.name + (d.stale ? " · stale" : "");
+  setCityMeta(t, city.name, d.stale);
   const now = el("div", "wx-now");
   now.append(el("span", "wx-big", g), el("span", "wx-t", Math.round(c.temperature_2m) + "°C"), el("span", "dim", txt));
   const kv = el("div", "kv");
@@ -623,6 +668,59 @@ function renderWeather() {
   });
   t.body.append(now, kv, strip);
   if (pill) { pill.classList.remove("alert"); pill.firstChild.textContent = g; pill.lastChild.textContent = Math.round(c.temperature_2m) + "°C"; }
+}
+
+function closeCityPicker() { picking = false; renderWeather(); }
+
+function openCityPicker() {
+  const t = TILES.weather;
+  picking = true;
+  t.body.textContent = "";
+  t.meta.textContent = "set city";
+
+  const inp = el("input"); inp.id = "cityin"; inp.type = "text";
+  inp.placeholder = "city name · enter to search · esc to cancel";
+  inp.autocomplete = "off"; inp.spellcheck = false;
+  const res = el("div", "cityres");
+  const cancel = el("button", "dim", "cancel"); cancel.style.marginTop = "8px";
+  cancel.onclick = closeCityPicker;
+
+  async function search(q) {
+    res.textContent = "";
+    res.append(el("div", "dim", "searching…"));
+    try {
+      const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 8000);
+      const r = await fetch("https://geocoding-api.open-meteo.com/v1/search?name=" + encodeURIComponent(q) +
+        "&count=6&language=en&format=json", { signal: ctl.signal });
+      clearTimeout(to);
+      if (!r.ok) throw new Error(r.status);
+      const data = await r.json();
+      res.textContent = "";
+      if (!data.results || !data.results.length) { res.append(el("div", "dim", "no matches")); return; }
+      data.results.forEach(p => {
+        const b = el("button", "cityopt");
+        b.append(el("span", null, p.name),
+          el("span", "dim", [p.admin1, p.country_code].filter(Boolean).join(", ")));
+        b.onclick = () => {
+          store.set("wx_city", { name: p.name, lat: p.latitude, lon: p.longitude });
+          picking = false;
+          weatherData = null;
+          loadWeather();
+        };
+        res.append(b);
+      });
+    } catch (e) {
+      res.textContent = "";
+      res.append(el("div", "alert", "search failed (offline?)"));
+    }
+  }
+
+  inp.addEventListener("keydown", e => {
+    if (e.key === "Enter" && inp.value.trim()) search(inp.value.trim());
+    else if (e.key === "Escape") closeCityPicker();
+  });
+  t.body.append(inp, res, cancel);
+  inp.focus();
 }
 
 /* ---- links ---- */
