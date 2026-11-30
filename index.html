@@ -248,6 +248,7 @@ textarea {
     <span>r</span><span>feed: refresh feeds</span>
     <span>1-9</span><span>switch tag</span>
     <span>space</span><span>cycle layout (last = maximise focus)</span>
+    <span>[ / ]</span><span>rotate widgets anticlockwise / clockwise</span>
     <span>letter</span><span>links tile focused: open that link</span>
     <span>/ or :</span><span>command line (esc to leave)</span>
     <span>?</span><span>this panel</span>
@@ -399,6 +400,7 @@ const S = {
   read: new Set(store.get("read", [])),
   hidden: store.get("hidden", {}),     // per-tag list of toggled-off tiles
   added: store.get("added", {}),       // per-tag list of extra tiles switched on from other tags
+  rot: store.get("rot", {}),           // per-tag rotation offset (clockwise steps)
 };
 const TILES = {};      // id -> { node, body, meta }
 const FEED_NAMES = Object.fromEntries(CONFIG.feeds.map(f => [f.id, f.name]));
@@ -1106,6 +1108,9 @@ function buildPills() {
   mk("pill-wx", "…", "--");
   mk("pill-date", "▦", "");
   mk("pill-clock", "◷", "");
+  [["pill-ccw", "↺", "rotate widgets anticlockwise  [", -1], ["pill-cw", "↻", "rotate widgets clockwise  ]", 1]].forEach(([id, ic, title, dir]) => {
+    const b = mk(id, ic, "", true); b.title = title; b.lastChild.remove(); b.onclick = () => rotateTiles(dir);
+  });
   const lb = mk("pill-layout", "▤", "", true); lb.title = "cycle layout (space)"; lb.onclick = cycleLayout;
   tickClock();
 }
@@ -1134,14 +1139,42 @@ function tickClock() {
 const isHidden = id => (S.hidden[S.tag] || []).includes(id);
 
 // Tiles actually on screen for the current tag + layout.
-function shownIds() {
+function visIds() {
   const L = currentLayout();
   const base = (L.only || currentTag().tiles).filter(id => !isHidden(id));
   // tiles added from other tags (not in layouts that deliberately show only some tiles)
   const extra = L.only ? [] : (S.added[S.tag] || []).filter(id => TILES[id] && !base.includes(id) && !currentTag().tiles.includes(id));
-  const vis = [...base, ...extra];
-  if (L.name === "max") return vis.includes(S.focus) ? [S.focus] : vis.slice(0, 1);
+  return [...base, ...extra];
+}
+function shownIds() {
+  const vis = visIds();
+  if (currentLayout().name === "max") return vis.includes(S.focus) ? [S.focus] : vis.slice(0, 1);
   return vis;
+}
+
+// Slot names of a grid-template-areas spec, ordered clockwise around the grid
+// (starting from the left edge), so rotating walks tiles around the screen.
+function clockwiseSlots(areas) {
+  const rows = areas.map(r => r.trim().split(/\s+/)), pos = {};
+  rows.forEach((r, y) => r.forEach((n, x) => { (pos[n] = pos[n] || []).push([x, y]); }));
+  const cx = (Math.max(...rows.map(r => r.length)) - 1) / 2, cy = (rows.length - 1) / 2;
+  const key = n => {
+    const p = pos[n], mx = p.reduce((s, q) => s + q[0], 0) / p.length - cx, my = p.reduce((s, q) => s + q[1], 0) / p.length - cy;
+    return [((Math.atan2(my, mx) - Math.PI) % (2 * Math.PI) + 2 * Math.PI + 1e-9) % (2 * Math.PI), Math.hypot(mx, my)];
+  };
+  return Object.keys(pos).sort((a, b) => { const A = key(a), B = key(b); return A[0] - B[0] || A[1] - B[1]; });
+}
+
+// dir +1 = clockwise, -1 = anticlockwise. In "max" it steps through the tiles instead.
+function rotateTiles(dir) {
+  if (currentLayout().name === "max") {
+    const vis = visIds(); if (!vis.length) return;
+    S.focus = vis[(Math.max(0, vis.indexOf(S.focus)) + dir + vis.length) % vis.length];
+    store.set("focus", S.focus);
+  } else {
+    S.rot[S.tag] = (S.rot[S.tag] || 0) + dir; store.set("rot", S.rot);
+  }
+  applyLayout();
 }
 
 // Layout used when some tiles are toggled off: feed gets the big left column,
@@ -1173,6 +1206,7 @@ function toggleTile(id) {
     if (native) hid.add(id); else add.delete(id);
   } else show();
   S.hidden[S.tag] = [...hid]; S.added[S.tag] = [...add];
+  S.rot[S.tag] = 0; store.set("rot", S.rot);   // tile set changed: start from the default arrangement
   store.set("hidden", S.hidden); store.set("added", S.added); store.set("focus", S.focus);
   applyLayout();
 }
@@ -1192,6 +1226,9 @@ function applyLayout() {
     const spec = shown.length === full.length && full.every(id => shown.includes(id)) ? L : autoLayout(shown);
     grid.style.gridTemplateColumns = spec.cols; grid.style.gridTemplateRows = spec.rows;
     grid.style.gridTemplateAreas = spec.areas.map(r => '"' + r + '"').join(" ");
+    // rotation: the tile that would sit in slot j moves s slots clockwise
+    const slots = clockwiseSlots(spec.areas), n = slots.length, s = (((S.rot[S.tag] || 0) % n) + n) % n;
+    slots.forEach((id, j) => { if (TILES[id]) TILES[id].node.style.gridArea = slots[(j + s) % n]; });
   }
   const lb = $("#pill-layout"); if (lb) lb.lastChild.textContent = L.name;
   if (shown.length && !shown.includes(S.focus)) S.focus = shown[0];
@@ -1199,7 +1236,9 @@ function applyLayout() {
 }
 function cycleLayout() {
   const n = currentTag().layouts.length;
-  S.layout[S.tag] = ((S.layout[S.tag] || 0) + 1) % n; store.set("layout", S.layout); applyLayout();
+  S.layout[S.tag] = ((S.layout[S.tag] || 0) + 1) % n; store.set("layout", S.layout);
+  S.rot[S.tag] = 0; store.set("rot", S.rot);   // fresh arrangement for the new layout
+  applyLayout();
 }
 function setTag(i) {
   if (i < 0 || i >= CONFIG.tags.length) return;
@@ -1255,6 +1294,7 @@ document.addEventListener("keydown", e => {
   if (k === "?") { $("#help").classList.toggle("on"); return; }
   if (k === "/" || k === ":") { e.preventDefault(); $("#cmdin").focus(); return; }
   if (/^[1-9]$/.test(k)) return setTag(+k - 1);
+  if (k === "[" || k === "]") { e.preventDefault(); return rotateTiles(k === "]" ? 1 : -1); }
   if (k === " ") { e.preventDefault(); return cycleLayout(); }
   const dir = { h: [-1, 0], ArrowLeft: [-1, 0], l: [1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[k];
   if (dir) { e.preventDefault(); return moveFocus(...dir); }
@@ -1292,7 +1332,7 @@ $("#cmdin").addEventListener("keydown", e => { if (e.key === "Enter") { runComma
 $("#help").addEventListener("click", () => $("#help").classList.remove("on"));
 
 /* ---- settings dialog ---- */
-const RESET_KEYS = ["tag", "layout", "focus", "hidden", "added", "accent", "conv", "wx_city", "read", "feeds_cache", "feeds_fetching_lock", "sw_cache"];
+const RESET_KEYS = ["tag", "layout", "focus", "hidden", "added", "rot", "accent", "conv", "wx_city", "read", "feeds_cache", "feeds_fetching_lock", "sw_cache"];
 function openSettings() { $("#reset-confirm").classList.remove("on"); $("#settings").classList.add("on"); }
 function closeSettings() { $("#settings").classList.remove("on"); }
 $("#cog").addEventListener("click", openSettings);
