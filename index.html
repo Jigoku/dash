@@ -27,6 +27,8 @@
   --dim:     #6b7684;
   --accent:  #b48ead;   /* focus / active: muted orchid. swap below */
   --alert:   #d08770;   /* warnings only */
+  --ok:      #7fb685;   /* online dot */
+  --bad:     #d9534f;   /* offline dot */
   --gap: 8px;
   --radius: 5px;
 }
@@ -82,6 +84,8 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .pill { display: flex; gap: 7px; align-items: center; padding: 1px 10px; background: var(--raised); border-radius: 999px; white-space: nowrap; }
 .pill .ic { color: var(--accent); }
 .pill.alert .ic { color: var(--alert); }
+.pill.net-on .ic { color: var(--ok); }
+.pill.net-off .ic { color: var(--bad); }
 button.pill:hover { outline: 1px solid var(--border); }
 
 /* bottom row: command bar + accent swatches, side by side */
@@ -1113,6 +1117,7 @@ function renderWibar() {
 function buildPills() {
   const p = $("#pills"); p.textContent = "";
   const mk = (id, ic, val, btn) => { const e = el(btn ? "button" : "div", "pill"); if (id) e.id = id; e.append(el("span", "ic", ic), el("span", null, val)); p.append(e); return e; };
+  mk("pill-net", "●", "online");
   mk("pill-wx", "…", "--");
   mk("pill-date", "▦", "");
   mk("pill-clock", "◷", "");
@@ -1120,7 +1125,7 @@ function buildPills() {
     const b = mk(id, ic, "", true); b.title = title; b.lastChild.remove(); b.onclick = () => moveWidget(dir);
   });
   const lb = mk("pill-layout", "▤", "", true); lb.title = "cycle layout (space)"; lb.onclick = cycleLayout;
-  tickClock();
+  updateNet(); tickClock();
 }
 function buildSwatches() {
   const sw = $("#swatches"); sw.textContent = "";
@@ -1135,6 +1140,15 @@ function applyAccent(hex, save) {
   document.querySelectorAll(".sw").forEach(b => b.classList.toggle("on", b.dataset.hex === hex));
   if (save) store.set("accent", hex);
 }
+// Network status from the browser's online/offline state (reflects the connection, not whether sites are reachable).
+function updateNet() {
+  const on = navigator.onLine, p = $("#pill-net");
+  if (!p) return;
+  p.classList.toggle("net-on", on); p.classList.toggle("net-off", !on);
+  p.lastChild.textContent = on ? "online" : "offline";
+}
+window.addEventListener("online", () => { updateNet(); loadWeather(); loadSpace(); loadFeeds(); });   // refresh stale data on reconnect
+window.addEventListener("offline", updateNet);
 function tickClock() {
   const n = new Date();
   $("#pill-date").lastChild.textContent = n.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }).toLowerCase().replace(",", "");
