@@ -23,7 +23,7 @@ Keys are ignored while typing in a text box. `Esc` leaves the box.
 | `h` `j` `k` `l` / arrows | Move focus between tiles (`j`/`k` scroll or select, see below) |
 | `1`-`9` | Switch tag (workspace) |
 | `Space` | Cycle layout for the current tag (last layout, `max`, shows only the focused tile) |
-| `]` / `[` | Rotate the widgets clockwise / anticlockwise around the layout |
+| `]` / `[` | Move the focused widget to the next / previous slot (swaps with its neighbour in the list) |
 | `/` or `:` | Focus the command bar |
 | `?` | Toggle the help panel |
 | `Esc` | Close help / leave a text box |
@@ -76,13 +76,12 @@ Click the city name (or "set city") in the weather tile header, type a city, pre
 
 The last layout, `max`, shows only the focused widget. Other tags have their own hand-tuned layouts; those apply as written while the tag shows exactly its own widgets, and fall back to a generated `tile` (or `fair` / `spiral` by layout name) otherwise. In `CONFIG.tags`, a layout can be written as just `{ name: "...", kind: "tile" | "fair" | "spiral" }`.
 
-## Rotating widgets
+## Moving widgets
 
-Press `]` to rotate the widgets clockwise and `[` to rotate them anticlockwise, or use the `↻` / `↺` buttons in the top bar (next to the layout button). Each widget moves into the next slot around the screen, so a widget can be walked through every position, including the big one. The slots are ordered clockwise from the left edge, which works for the preset layouts and for the auto layout used when widgets are hidden or added.
+The widgets on a tag form a list, with the layout's slots ordered clockwise from the left edge. Press `]` to push the focused widget forward, swapping places with the next widget in the list, and `[` to push it back, swapping with the previous one. The `◂` / `▸` buttons in the top bar (next to the layout button) do the same. The widget keeps focus as it moves, so repeated presses walk it through every slot, including the big one. At either end of the list it wraps round.
 
-- The rotation is remembered per tag.
-- It resets to the default arrangement when you change layout or show/hide a widget.
-- In the `max` layout, where only one widget is visible, the same keys step through the widgets one at a time.
+- The arrangement is remembered per tag, and kept when you change layout. Hiding a widget drops it out of the list and showing it again puts it last.
+- In the `max` layout, where only one widget is visible, the same keys step focus through the widgets one at a time.
 
 ## Settings
 
@@ -132,6 +131,6 @@ Stored in the browser's localStorage, so it survives new tabs and restarts:
 | `tag`, `layout`, `focus` | Current tag, per-tag layout, focused tile |
 | `hidden` | Tiles toggled off, per tag |
 | `added` | Extra tiles switched on from other tags, per tag |
-| `rot` | Widget rotation offset, per tag |
+| `order` | Widget arrangement (list of tiles), per tag |
 
 Clearing site data resets all of this.

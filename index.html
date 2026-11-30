@@ -252,7 +252,7 @@ textarea {
     <span>r</span><span>feed: refresh feeds</span>
     <span>1-9</span><span>switch tag</span>
     <span>space</span><span>cycle layout (last = maximise focus)</span>
-    <span>[ / ]</span><span>rotate widgets anticlockwise / clockwise</span>
+    <span>[ / ]</span><span>move focused widget to previous / next slot</span>
     <span>letter</span><span>links tile focused: open that link</span>
     <span>/ or :</span><span>command line (esc to leave)</span>
     <span>?</span><span>this panel</span>
@@ -404,7 +404,7 @@ const S = {
   read: new Set(store.get("read", [])),
   hidden: store.get("hidden", {}),     // per-tag list of toggled-off tiles
   added: store.get("added", {}),       // per-tag list of extra tiles switched on from other tags
-  rot: store.get("rot", {}),           // per-tag rotation offset (clockwise steps)
+  order: store.get("order", {}),       // per-tag widget arrangement (tile ids in clockwise slot order)
 };
 const TILES = {};      // id -> { node, body, meta }
 const FEED_NAMES = Object.fromEntries(CONFIG.feeds.map(f => [f.id, f.name]));
@@ -1112,8 +1112,8 @@ function buildPills() {
   mk("pill-wx", "…", "--");
   mk("pill-date", "▦", "");
   mk("pill-clock", "◷", "");
-  [["pill-ccw", "↺", "rotate widgets anticlockwise  [", -1], ["pill-cw", "↻", "rotate widgets clockwise  ]", 1]].forEach(([id, ic, title, dir]) => {
-    const b = mk(id, ic, "", true); b.title = title; b.lastChild.remove(); b.onclick = () => rotateTiles(dir);
+  [["pill-prev", "◂", "move focused widget to the previous slot  [", -1], ["pill-next", "▸", "move focused widget to the next slot  ]", 1]].forEach(([id, ic, title, dir]) => {
+    const b = mk(id, ic, "", true); b.title = title; b.lastChild.remove(); b.onclick = () => moveWidget(dir);
   });
   const lb = mk("pill-layout", "▤", "", true); lb.title = "cycle layout (space)"; lb.onclick = cycleLayout;
   tickClock();
@@ -1169,14 +1169,37 @@ function clockwiseSlots(areas) {
   return Object.keys(pos).sort((a, b) => { const A = key(a), B = key(b); return A[0] - B[0] || A[1] - B[1]; });
 }
 
-// dir +1 = clockwise, -1 = anticlockwise. In "max" it steps through the tiles instead.
-function rotateTiles(dir) {
+// The grid spec for what's showing: a hand-written preset (cols/areas) while the tag shows exactly its own
+// tiles, otherwise generated: tile = master + stack, fair = even grid, spiral = fibonacci spiral.
+function layoutSpec(shown) {
+  const L = currentLayout(), full = L.only || currentTag().tiles;
+  const same = shown.length === full.length && full.every(id => shown.includes(id));
+  const kind = L.kind || (L.name === "fair" || L.name === "spiral" ? L.name : "tile");
+  return L.areas && same ? L : autoLayout(shown, kind);
+}
+
+// Widget arrangement: slots are listed clockwise; arr[j] is the tile placed in slots[j].
+// The saved order is kept as far as it still applies (hidden tiles drop out, new ones go last).
+function arrangement(spec) {
+  const slots = clockwiseSlots(spec.areas);
+  const saved = (S.order[S.tag] || []).filter(id => slots.includes(id));
+  return { slots, arr: [...saved, ...slots.filter(id => !saved.includes(id))] };
+}
+
+// [ / ]: the focused widget swaps places with the previous / next one in the list (wraps round).
+// In "max" only one widget is visible, so the keys step through the widgets instead.
+function moveWidget(dir) {
   if (currentLayout().name === "max") {
     const vis = visIds(); if (!vis.length) return;
     S.focus = vis[(Math.max(0, vis.indexOf(S.focus)) + dir + vis.length) % vis.length];
     store.set("focus", S.focus);
   } else {
-    S.rot[S.tag] = (S.rot[S.tag] || 0) + dir; store.set("rot", S.rot);
+    const shown = shownIds(); if (shown.length < 2) return;
+    const { arr } = arrangement(layoutSpec(shown));
+    const i = arr.indexOf(S.focus); if (i < 0) return;
+    const j = (i + dir + arr.length) % arr.length;
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+    S.order[S.tag] = arr; store.set("order", S.order);
   }
   applyLayout();
 }
@@ -1245,7 +1268,6 @@ function toggleTile(id) {
     if (native) hid.add(id); else add.delete(id);
   } else show();
   S.hidden[S.tag] = [...hid]; S.added[S.tag] = [...add];
-  S.rot[S.tag] = 0; store.set("rot", S.rot);   // tile set changed: start from the default arrangement
   store.set("hidden", S.hidden); store.set("added", S.added); store.set("focus", S.focus);
   applyLayout();
 }
@@ -1261,17 +1283,11 @@ function applyLayout() {
     grid.style.gridTemplateColumns = "1fr"; grid.style.gridTemplateRows = "1fr"; grid.style.gridTemplateAreas = '"t"';
   } else {
     // preset layout when nothing is toggled off, otherwise an auto layout for what's left
-    const full = L.only || currentTag().tiles;
-    const same = shown.length === full.length && full.every(id => shown.includes(id));
-    // hand-written presets (cols/areas) apply to the tag's own tiles; otherwise the layout is generated
-    // for whatever is showing: tile = master + stack, fair = even grid, spiral = fibonacci spiral
-    const kind = L.kind || (L.name === "fair" || L.name === "spiral" ? L.name : "tile");
-    const spec = L.areas && same ? L : autoLayout(shown, kind);
+    const spec = layoutSpec(shown);
     grid.style.gridTemplateColumns = spec.cols; grid.style.gridTemplateRows = spec.rows;
     grid.style.gridTemplateAreas = spec.areas.map(r => '"' + r + '"').join(" ");
-    // rotation: the tile that would sit in slot j moves s slots clockwise
-    const slots = clockwiseSlots(spec.areas), n = slots.length, s = (((S.rot[S.tag] || 0) % n) + n) % n;
-    slots.forEach((id, j) => { if (TILES[id]) TILES[id].node.style.gridArea = slots[(j + s) % n]; });
+    const { slots, arr } = arrangement(spec);   // tile arr[j] goes in slot slots[j]
+    slots.forEach((slot, j) => { if (TILES[arr[j]]) TILES[arr[j]].node.style.gridArea = slot; });
   }
   const lb = $("#pill-layout"); if (lb) lb.lastChild.textContent = L.name;
   if (shown.length && !shown.includes(S.focus)) S.focus = shown[0];
@@ -1280,7 +1296,6 @@ function applyLayout() {
 function cycleLayout() {
   const n = currentTag().layouts.length;
   S.layout[S.tag] = ((S.layout[S.tag] || 0) + 1) % n; store.set("layout", S.layout);
-  S.rot[S.tag] = 0; store.set("rot", S.rot);   // fresh arrangement for the new layout
   applyLayout();
 }
 function setTag(i) {
@@ -1337,7 +1352,7 @@ document.addEventListener("keydown", e => {
   if (k === "?") { $("#help").classList.toggle("on"); return; }
   if (k === "/" || k === ":") { e.preventDefault(); $("#cmdin").focus(); return; }
   if (/^[1-9]$/.test(k)) return setTag(+k - 1);
-  if (k === "[" || k === "]") { e.preventDefault(); return rotateTiles(k === "]" ? 1 : -1); }
+  if (k === "[" || k === "]") { e.preventDefault(); return moveWidget(k === "]" ? 1 : -1); }
   if (k === " ") { e.preventDefault(); return cycleLayout(); }
   const dir = { h: [-1, 0], ArrowLeft: [-1, 0], l: [1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[k];
   if (dir) { e.preventDefault(); return moveFocus(...dir); }
@@ -1375,7 +1390,7 @@ $("#cmdin").addEventListener("keydown", e => { if (e.key === "Enter") { runComma
 $("#help").addEventListener("click", () => $("#help").classList.remove("on"));
 
 /* ---- settings dialog ---- */
-const RESET_KEYS = ["tag", "layout", "focus", "hidden", "added", "rot", "accent", "conv", "wx_city", "read", "feeds_cache", "feeds_fetching_lock", "sw_cache"];
+const RESET_KEYS = ["tag", "layout", "focus", "hidden", "added", "order", "accent", "conv", "wx_city", "read", "feeds_cache", "feeds_fetching_lock", "sw_cache"];
 function openSettings() { $("#reset-confirm").classList.remove("on"); $("#settings").classList.add("on"); }
 function closeSettings() { $("#settings").classList.remove("on"); }
 $("#cog").addEventListener("click", openSettings);
