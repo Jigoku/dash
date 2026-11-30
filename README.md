@@ -90,6 +90,17 @@ The `⚙` button in the bottom right, next to the accent swatches, opens a dialo
 - **Reset to defaults** asks for confirmation, then clears layout, tag, hidden and added tiles, accent colour, weather city, converter settings, read items and cached feeds, and reloads. Notes are kept unless you tick "also delete notes".
 - **About** shows the author, a link to https://github.com/Jigoku/dash, and the CC0 1.0 badge (loaded from Wikimedia, so it needs a network connection to display).
 
+## CVE widget
+
+The `cve` tile (`⚠`) lives on the `sec` tag (key `6`, next to the feed) and has two columns:
+
+- **CISA KEV**: the newest additions to CISA's Known Exploited Vulnerabilities catalog, with vendor, product and name, and a "ransomware" flag where CISA lists known ransomware use.
+- **NVD**: CVEs published to the National Vulnerability Database in the last 24 hours (`CONFIG.cve.nvdHours`), newest first, with the CVSS score (v4.0, 3.1 or 3.0, whichever is available) coloured by severity. Brand-new CVEs often show `n/a` until NVD has scored them.
+
+Each row links to the NVD page for that CVE. `j` / `k` scroll both columns while the tile is focused. Data is cached in localStorage for `CONFIG.cve.cacheMin` minutes (default 30), and each column keeps its last data if a refresh fails. NVD is fetched directly, falling back to the CORS proxies in `CONFIG.corsProxies`. cisa.gov doesn't allow cross-origin browser requests, so the KEV column reads CISA's official GitHub mirror (`cisagov/kev-data`, updated within minutes of the catalog) and only tries cisa.gov through a proxy as a last resort. If a source can't be reached, its column shows "unavailable". No API key is used (the public NVD limit is 5 requests per 30 seconds, far above what this needs), and a key shouldn't be put in a public page.
+
+This product uses data from the NVD API but is not endorsed or certified by the NVD (shown in the tile, as NVD asks).
+
 ## Space weather
 
 The `space` tile (`✦`) shows live data from NOAA's Space Weather Prediction Center (https://www.spaceweather.gov/): the NOAA R/S/G scales now with the 24 hour maximum, the planetary Kp index with a 48 hour sparkline, solar wind speed and density, the interplanetary magnetic field Bz, the current GOES X-ray flare class, and the 3 day geomagnetic (G) forecast. Values turn the alert colour for Kp 5 or more, Bz at or below -10 nT, M-class flares or stronger, and scale 3 or more.
@@ -126,6 +137,7 @@ Stored in the browser's localStorage, so it survives new tabs and restarts:
 | `accent` | Chosen accent colour |
 | `conv` | Converter category, value and chosen units |
 | `sw_cache` | Cached space weather data |
+| `cve_cache` | Cached CISA KEV and NVD rows |
 | `feeds_cache` | Cached feed items (refetched after `feedCacheMin`, default 30 min) |
 | `read` | Read feed items (last 1500) |
 | `tag`, `layout`, `focus` | Current tag, per-tag layout, focused tile |
