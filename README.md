@@ -2,8 +2,6 @@
 
 A single-file, keyboard-driven start page. No build step, no server, no extensions.
 
-Try it here: https://jigoku.github.io/dash/
-
 ## Setup
 
 Open `index.html` directly, or set it as your Firefox homepage:
@@ -65,6 +63,12 @@ Press `/` or `:`, type, then `Enter`.
 
 Click the city name (or "set city") in the weather tile header, type a city, press `Enter`, and pick a result. `Esc` or "cancel" closes the picker without changing anything.
 
+## Unit converter
+
+The `convert` tile (`⇄`) lives on the `tools` tag (key `5`). Pick a category (temperature, length, weight, volume, speed), type a value, and choose the from and to units; the result updates as you type, and a list below shows the value in every other unit of that category. The `⇄` button swaps the units, and clicking the result copies the number.
+
+Temperature covers °C, °F and K. Volume includes both UK and US pints, gallons and fluid ounces. Units are defined in `UNITS` in the script, so adding one is a single line. To use the tile on another tag, add `"convert"` to that tag's `tiles` and to its layout `areas`.
+
 ## Widget toggles
 
 The icons in the middle of the top bar work like taskbar buttons, one per tile on the current tag (`☰` feed, `☁` weather, `↗` links, `▦` calendar, `✎` notes). Click one to hide or show that tile: dim means hidden, accent-shaded means shown. A tile you switch back on takes focus.
@@ -87,6 +91,7 @@ Stored in the browser's localStorage, so it survives new tabs and restarts:
 | `notes` | Scratchpad text |
 | `wx_city` | Weather city (name, lat, lon) |
 | `accent` | Chosen accent colour |
+| `conv` | Converter category, value and chosen units |
 | `feeds_cache` | Cached feed items (refetched after `feedCacheMin`, default 30 min) |
 | `read` | Read feed items (last 1500) |
 | `tag`, `layout`, `focus` | Current tag, per-tag layout, focused tile |
