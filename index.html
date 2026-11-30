@@ -62,10 +62,13 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .tag.on { background: var(--accent); color: var(--bg); text-decoration: none; font-weight: 700; }
 /* taskbar-style widget toggles: dim = hidden, accent-shaded = shown */
 .task {
-  min-width: 30px; padding: 0 9px; font-size: 15px; line-height: 22px; border-radius: 3px; white-space: nowrap;
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 0 9px; font-size: 13px; line-height: 22px; border-radius: 3px; white-space: nowrap;
   color: var(--dim); opacity: .5; border: 1px solid transparent; transition: opacity .1s, background .1s;
 }
+.task .ti { font-size: 15px; }
 .task:hover { opacity: 1; }
+@media (max-width: 1300px) { .task .tn { display: none; } }   /* icons only when the bar gets tight */
 .task.on {
   color: var(--accent); opacity: 1;
   background: color-mix(in srgb, var(--accent) 18%, transparent);
@@ -1100,7 +1103,8 @@ function renderWibar() {
   const shown = shownIds();
   Object.keys(TILES).forEach(id => {
     const on = shown.includes(id);
-    const b = el("button", "task" + (on ? " on" : "") + (on && id === S.focus ? " focus" : ""), CONFIG.icons[id] || id);
+    const b = el("button", "task" + (on ? " on" : "") + (on && id === S.focus ? " focus" : ""));
+    b.append(el("span", "ti", CONFIG.icons[id] || ""), el("span", "tn", id));
     b.title = id + (on ? " · click to hide" : " · click to show");
     b.onclick = () => toggleTile(id);
     tk.append(b);
