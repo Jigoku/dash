@@ -71,6 +71,10 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   background: color-mix(in srgb, var(--accent) 18%, transparent);
   border-color: color-mix(in srgb, var(--accent) 45%, transparent);
 }
+.task.on.focus {   /* the widget that currently has focus: lighter, solid-ish chip */
+  background: color-mix(in srgb, var(--accent) 38%, var(--raised));
+  border-color: var(--accent);
+}
 .tag:hover { color: var(--text); }
 .pill { display: flex; gap: 7px; align-items: center; padding: 1px 10px; background: var(--raised); border-radius: 999px; white-space: nowrap; }
 .pill .ic { color: var(--accent); }
@@ -338,16 +342,16 @@ const CONFIG = {
   ],
   /* Tags. Each has a name, the tiles it shows, and layout presets cycled with Space.
      areas = CSS grid-template-areas rows; cols/rows = grid track sizes.
+     Or give a layout just a kind ("tile", "fair" or "spiral") and it is generated for however
+     many widgets are showing. Presets with areas fall back to a generated layout when widgets
+     are hidden or added.
      feedCols: split the feed into 2 columns. Layout named "max" shows only the focused tile.
      Add a layout: copy one, rename, change areas to use tile ids: feed weather links cal notes */
   tags: [
     { name: "home", tiles: ["feed", "weather", "links", "cal", "notes"], layouts: [
-      { name: "tile",  cols: "1.5fr 1.5fr 1fr 1fr", rows: "1.3fr 1fr",
-        areas: ["feed feed weather cal", "feed feed links notes"] },
-      { name: "fair",  cols: "1.4fr 1fr 1fr", rows: "1fr 1fr",
-        areas: ["feed weather links", "feed cal notes"] },
-      { name: "spiral", cols: "1.5fr 1fr 1fr", rows: "1fr 1fr 0.8fr",
-        areas: ["feed weather weather", "feed cal links", "feed notes links"] },
+      { name: "tile",   kind: "tile" },     // generated for whatever is showing
+      { name: "fair",   kind: "fair" },
+      { name: "spiral", kind: "spiral" },
       { name: "max" },
     ]},
     { name: "feeds", tiles: ["feed", "weather"], layouts: [
@@ -1096,7 +1100,7 @@ function renderWibar() {
   const shown = shownIds();
   Object.keys(TILES).forEach(id => {
     const on = shown.includes(id);
-    const b = el("button", "task" + (on ? " on" : ""), CONFIG.icons[id] || id);
+    const b = el("button", "task" + (on ? " on" : "") + (on && id === S.focus ? " focus" : ""), CONFIG.icons[id] || id);
     b.title = id + (on ? " · click to hide" : " · click to show");
     b.onclick = () => toggleTile(id);
     tk.append(b);
@@ -1179,17 +1183,52 @@ function rotateTiles(dir) {
 
 // Layout used when some tiles are toggled off: feed gets the big left column,
 // everything else stacks to the right; with no feed, tiles share a simple grid.
-function autoLayout(ids) {
-  const rest = ids.filter(i => i !== "feed");
-  if (ids.includes("feed")) {
-    if (!rest.length) return { cols: "1fr", rows: "1fr", areas: ["feed"] };
-    return { cols: "1.6fr 1fr", rows: "repeat(" + rest.length + ", 1fr)", areas: rest.map(r => "feed " + r) };
+function autoLayout(ids, kind = "tile") {
+  // feed (if shown) is always the first / "master" tile
+  const order = ids.includes("feed") ? ["feed", ...ids.filter(i => i !== "feed")] : [...ids];
+  const n = order.length;
+  if (n === 1) return { cols: "1fr", rows: "1fr", areas: [order[0]] };
+
+  if (kind === "fair") {            // even grid, as square as possible
+    const cols = Math.ceil(Math.sqrt(n)), rows = Math.ceil(n / cols), areas = [];
+    for (let r = 0; r < rows; r++) {
+      const row = order.slice(r * cols, (r + 1) * cols);
+      while (row.length < cols) row.push(row[row.length - 1]);   // last tile spans the gap
+      areas.push(row.join(" "));
+    }
+    return { cols: "repeat(" + cols + ", 1fr)", rows: "repeat(" + rows + ", 1fr)", areas };
   }
-  const per = ids.length <= 3 ? ids.length : Math.ceil(ids.length / 2);
-  const top = ids.slice(0, per), bot = ids.slice(per);
-  while (bot.length && bot.length < per) bot.push(bot[bot.length - 1]);   // last tile spans the gap
-  return { cols: "repeat(" + per + ", 1fr)", rows: bot.length ? "1fr 1fr" : "1fr",
-    areas: [top.join(" "), bot.join(" ")].filter(Boolean) };
+
+  if (kind === "spiral") {          // fibonacci spiral: each tile takes half of what's left, turning clockwise
+    const N = 1 << Math.ceil((n - 1) / 2), rect = {};
+    let x = 0, y = 0, w = N, h = N;
+    order.forEach((id, i) => {
+      if (i === n - 1) { rect[id] = [x, y, w, h]; return; }
+      const d = "LTRB"[i % 4];      // left, top, right, bottom, ...
+      if (d === "L") { rect[id] = [x, y, w / 2, h]; x += w / 2; w /= 2; }
+      else if (d === "T") { rect[id] = [x, y, w, h / 2]; y += h / 2; h /= 2; }
+      else if (d === "R") { rect[id] = [x + w / 2, y, w / 2, h]; w /= 2; }
+      else { rect[id] = [x, y + h / 2, w, h / 2]; h /= 2; }
+    });
+    const areas = [];
+    for (let r = 0; r < N; r++) {
+      const row = [];
+      for (let c = 0; c < N; c++) {
+        row.push(order.find(id => { const [x0, y0, w0, h0] = rect[id]; return c >= x0 && c < x0 + w0 && r >= y0 && r < y0 + h0; }));
+      }
+      areas.push(row.join(" "));
+    }
+    return { cols: "repeat(" + N + ", 1fr)", rows: "repeat(" + N + ", 1fr)", areas };
+  }
+
+  // "tile": master on the left, the rest stacked on the right (two columns once there are many)
+  const [master, ...rest] = order, rc = rest.length > 3 ? 2 : 1, rows = Math.ceil(rest.length / rc), areas = [];
+  for (let r = 0; r < rows; r++) {
+    const row = rest.slice(r * rc, (r + 1) * rc);
+    while (row.length < rc) row.push(row[row.length - 1]);
+    areas.push([master, ...row].join(" "));
+  }
+  return { cols: (rc === 1 ? "1.6fr" : "3fr") + " " + "1fr ".repeat(rc).trim(), rows: "repeat(" + rows + ", 1fr)", areas };
 }
 
 // Any tile can be shown on any tag: a tag's own tiles toggle via "hidden",
@@ -1223,7 +1262,11 @@ function applyLayout() {
   } else {
     // preset layout when nothing is toggled off, otherwise an auto layout for what's left
     const full = L.only || currentTag().tiles;
-    const spec = shown.length === full.length && full.every(id => shown.includes(id)) ? L : autoLayout(shown);
+    const same = shown.length === full.length && full.every(id => shown.includes(id));
+    // hand-written presets (cols/areas) apply to the tag's own tiles; otherwise the layout is generated
+    // for whatever is showing: tile = master + stack, fair = even grid, spiral = fibonacci spiral
+    const kind = L.kind || (L.name === "fair" || L.name === "spiral" ? L.name : "tile");
+    const spec = L.areas && same ? L : autoLayout(shown, kind);
     grid.style.gridTemplateColumns = spec.cols; grid.style.gridTemplateRows = spec.rows;
     grid.style.gridTemplateAreas = spec.areas.map(r => '"' + r + '"').join(" ");
     // rotation: the tile that would sit in slot j moves s slots clockwise

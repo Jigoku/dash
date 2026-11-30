@@ -66,6 +66,16 @@ Press `/` or `:`, type, then `Enter`.
 
 Click the city name (or "set city") in the weather tile header, type a city, press `Enter`, and pick a result. `Esc` or "cancel" closes the picker without changing anything.
 
+## Layouts
+
+`Space` cycles the layouts of the current tag. The home tag has three tiling layouts, generated for however many widgets are showing (so they keep working when you hide or add widgets):
+
+- **tile**: the feed (or first widget) as a large master on the left, the others stacked on the right. With more than three others, the stack becomes two columns.
+- **fair**: an even grid, as square as possible.
+- **spiral**: a fibonacci spiral. The master takes the left half, the next widget the top of the right half, then right, bottom, and so on, turning clockwise inwards.
+
+The last layout, `max`, shows only the focused widget. Other tags have their own hand-tuned layouts; those apply as written while the tag shows exactly its own widgets, and fall back to a generated `tile` (or `fair` / `spiral` by layout name) otherwise. In `CONFIG.tags`, a layout can be written as just `{ name: "...", kind: "tile" | "fair" | "spiral" }`.
+
 ## Rotating widgets
 
 Press `]` to rotate the widgets clockwise and `[` to rotate them anticlockwise, or use the `↻` / `↺` buttons in the top bar (next to the layout button). Each widget moves into the next slot around the screen, so a widget can be walked through every position, including the big one. The slots are ordered clockwise from the left edge, which works for the preset layouts and for the auto layout used when widgets are hidden or added.
