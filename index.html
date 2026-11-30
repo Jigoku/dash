@@ -60,9 +60,18 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .tag { padding: 1px 9px; border-radius: 3px; color: var(--dim); }
 .tag.has { color: var(--text); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--dim); }
 .tag.on { background: var(--accent); color: var(--bg); text-decoration: none; font-weight: 700; }
-.task { padding: 1px 10px; border-radius: 3px; color: var(--dim); border: 1px solid transparent; white-space: nowrap; }
-.task.on { color: var(--text); border-color: var(--accent); }
-.task:hover, .tag:hover { color: var(--text); }
+/* taskbar-style widget toggles: dim = hidden, accent-shaded = shown */
+.task {
+  min-width: 30px; padding: 0 9px; font-size: 15px; line-height: 22px; border-radius: 3px; white-space: nowrap;
+  color: var(--dim); opacity: .5; border: 1px solid transparent; transition: opacity .1s, background .1s;
+}
+.task:hover { opacity: 1; }
+.task.on {
+  color: var(--accent); opacity: 1;
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.tag:hover { color: var(--text); }
 .pill { display: flex; gap: 7px; align-items: center; padding: 1px 10px; background: var(--raised); border-radius: 999px; white-space: nowrap; }
 .pill .ic { color: var(--accent); }
 .pill.alert .ic { color: var(--alert); }
@@ -210,6 +219,8 @@ const CONFIG = {
   // The chosen city is saved in localStorage under "wx_city".
   weather: { tz: "auto", cacheMin: 30 },
   clockSeconds: false,
+  // Icons for each tile: used in the top-bar toggles and tile headers.
+  icons: { feed: "☰", weather: "☁", links: "↗", cal: "▦", notes: "✎" },
   // Accent swatches shown in the top bar (5 per row, two rows). First is the default.
   accents: [
     ["orchid", "#b48ead"], ["rose",   "#d98ca8"], ["crimson", "#c0566b"], ["orange", "#d08770"], ["amber",  "#d9a441"],
@@ -315,6 +326,7 @@ const S = {
   filter: "all",
   sel: 0,
   read: new Set(store.get("read", [])),
+  hidden: store.get("hidden", {}),     // per-tag list of toggled-off tiles
 };
 const TILES = {};      // id -> { node, body, meta }
 const FEED_NAMES = Object.fromEntries(CONFIG.feeds.map(f => [f.id, f.name]));
@@ -798,8 +810,13 @@ function renderWibar() {
     b.onclick = () => setTag(i); tl.append(b);
   });
   const tk = $("#tasklist"); tk.textContent = "";
+  const shown = shownIds();
   currentTag().tiles.forEach(id => {
-    const b = el("button", "task" + (id === S.focus ? " on" : ""), id); b.onclick = () => setFocus(id); tk.append(b);
+    const on = shown.includes(id);
+    const b = el("button", "task" + (on ? " on" : ""), CONFIG.icons[id] || id);
+    b.title = id + (on ? " · click to hide" : " · click to show");
+    b.onclick = () => toggleTile(id);
+    tk.append(b);
   });
 }
 function buildPills() {
@@ -833,21 +850,61 @@ function tickClock() {
 /* ======================================================================
    layout + focus
    ====================================================================== */
+const isHidden = id => (S.hidden[S.tag] || []).includes(id);
+
+// Tiles actually on screen for the current tag + layout.
+function shownIds() {
+  const L = currentLayout();
+  const vis = (L.only || currentTag().tiles).filter(id => !isHidden(id));
+  if (L.name === "max") return vis.includes(S.focus) ? [S.focus] : vis.slice(0, 1);
+  return vis;
+}
+
+// Layout used when some tiles are toggled off: feed gets the big left column,
+// everything else stacks to the right; with no feed, tiles share a simple grid.
+function autoLayout(ids) {
+  const rest = ids.filter(i => i !== "feed");
+  if (ids.includes("feed")) {
+    if (!rest.length) return { cols: "1fr", rows: "1fr", areas: ["feed"] };
+    return { cols: "1.6fr 1fr", rows: "repeat(" + rest.length + ", 1fr)", areas: rest.map(r => "feed " + r) };
+  }
+  const per = ids.length <= 3 ? ids.length : Math.ceil(ids.length / 2);
+  const top = ids.slice(0, per), bot = ids.slice(per);
+  while (bot.length && bot.length < per) bot.push(bot[bot.length - 1]);   // last tile spans the gap
+  return { cols: "repeat(" + per + ", 1fr)", rows: bot.length ? "1fr 1fr" : "1fr",
+    areas: [top.join(" "), bot.join(" ")].filter(Boolean) };
+}
+
+function toggleTile(id) {
+  const L = currentLayout(), hid = new Set(S.hidden[S.tag] || []);
+  if (L.name === "max" || (L.only && !L.only.includes(id))) {
+    // this layout can't show it alongside others: bring it into view instead
+    hid.delete(id);
+    if (L.name !== "max") { S.layout[S.tag] = 0; store.set("layout", S.layout); }
+    S.focus = id;
+  } else if (hid.has(id)) { hid.delete(id); S.focus = id; }
+  else hid.add(id);
+  S.hidden[S.tag] = [...hid]; store.set("hidden", S.hidden); store.set("focus", S.focus);
+  applyLayout();
+}
+
 function applyLayout() {
-  const tag = currentTag(), L = currentLayout(), grid = $("#grid");
-  const shown = L.name === "max" ? [S.focus] : (L.only || tag.tiles);
+  const L = currentLayout(), grid = $("#grid");
+  const shown = shownIds();
   Object.entries(TILES).forEach(([id, t]) => {
     t.node.classList.toggle("hidden", !shown.includes(id));
     t.node.style.gridArea = L.name === "max" ? "t" : id;
   });
-  if (L.name === "max") {
+  if (L.name === "max" || !shown.length) {
     grid.style.gridTemplateColumns = "1fr"; grid.style.gridTemplateRows = "1fr"; grid.style.gridTemplateAreas = '"t"';
   } else {
-    grid.style.gridTemplateColumns = L.cols; grid.style.gridTemplateRows = L.rows;
-    grid.style.gridTemplateAreas = L.areas.map(r => '"' + r + '"').join(" ");
+    // preset layout when nothing is toggled off, otherwise an auto layout for what's left
+    const spec = shown.length === (L.only || currentTag().tiles).length ? L : autoLayout(shown);
+    grid.style.gridTemplateColumns = spec.cols; grid.style.gridTemplateRows = spec.rows;
+    grid.style.gridTemplateAreas = spec.areas.map(r => '"' + r + '"').join(" ");
   }
   const lb = $("#pill-layout"); if (lb) lb.lastChild.textContent = L.name;
-  if (!shown.includes(S.focus)) S.focus = shown[0];
+  if (shown.length && !shown.includes(S.focus)) S.focus = shown[0];
   renderFeed(); renderWibar(); paintFocus();
 }
 function cycleLayout() {
@@ -947,8 +1004,8 @@ $("#help").addEventListener("click", () => $("#help").classList.remove("on"));
 /* ======================================================================
    boot
    ====================================================================== */
-makeTile("feed", "≡", "feed"); makeTile("weather", "◐", "weather"); makeTile("links", "↗", "links");
-makeTile("cal", "▦", "calendar"); makeTile("notes", "✎", "notes");
+makeTile("feed", CONFIG.icons.feed, "feed"); makeTile("weather", CONFIG.icons.weather, "weather"); makeTile("links", CONFIG.icons.links, "links");
+makeTile("cal", CONFIG.icons.cal, "calendar"); makeTile("notes", CONFIG.icons.notes, "notes");
 buildPills(); buildSwatches(); applyAccent(store.get("accent", CONFIG.accents[0][1]));
 renderLinks(); renderCal(); renderNotes();
 if (S.tag >= CONFIG.tags.length) S.tag = 0;
