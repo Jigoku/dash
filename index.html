@@ -25,18 +25,13 @@
   --border:  #232a33;
   --text:    #c5cdd8;
   --dim:     #6b7684;
-  --accent:  #b48ead;   /* focus / active: muted orchid. swap below */
+  --accent:  #b48ead;   /* default accent (orchid); the swatches in the bottom bar override it */
   --alert:   #d08770;   /* warnings only */
   --ok:      #7fb685;   /* online dot */
   --bad:     #d9534f;   /* offline dot */
   --gap: 8px;
   --radius: 5px;
 }
-/* Alternate palettes: replace the block above with one of these.
-   green:  --bg:#0a0e0c; --surface:#0f1512; --raised:#151d19; --border:#1f2b25; --text:#bfd0c6; --dim:#62766a; --accent:#7fb685; --alert:#d6a35c;
-   amber:  --bg:#0e0c09; --surface:#15120d; --raised:#1c1812; --border:#2c261b; --text:#d2c7b2; --dim:#7a6f5c; --accent:#d9a441; --alert:#c9604a;
-   ice:    --bg:#0a0d12; --surface:#0f141b; --raised:#151c26; --border:#212b38; --text:#c2cfdf; --dim:#64758a; --accent:#6fa8dc; --alert:#d98b6a;
-*/
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { height: 100%; }
 body {
@@ -125,7 +120,6 @@ button.pill:hover { outline: 1px solid var(--border); }
 
 /* feed */
 #feedbody { padding: 4px 4px; }
-#feedbody.cols2 { column-count: 2; column-gap: 14px; column-rule: 1px solid var(--border); }
 .row { display: grid; grid-template-columns: 3ch 9ch 1fr; gap: 8px; padding: 2px 6px; border-radius: 3px; break-inside: avoid; }
 .row .age { color: var(--dim); text-align: right; }
 .row .src { color: var(--accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: .85; }
@@ -206,9 +200,8 @@ button.pill:hover { outline: 1px solid var(--border); }
 
 /* calendar */
 .cal { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; gap: 1px; }
-.cal .h { color: var(--dim); } .cal .d { padding: 1px 0; border-radius: 3px; } .cal .o { color: var(--border); }
+.cal .h { color: var(--dim); } .cal .d { padding: 1px 0; border-radius: 3px; }
 .cal .today { background: var(--accent); color: var(--bg); font-weight: 700; }
-.cal .wk { color: var(--dim); }
 
 /* notes */
 textarea {
@@ -220,7 +213,6 @@ textarea {
 #cmd { display: flex; gap: 8px; align-items: center; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 3px 10px; }
 #cmd:focus-within { border-color: var(--accent); }
 #cmd .p { color: var(--accent); } #cmd input { flex: 1; background: none; border: 0; outline: 0; color: var(--text); font: inherit; caret-color: var(--accent); }
-#cmd .hint { color: var(--dim); white-space: nowrap; }
 
 /* help overlay */
 #help, #settings { position: fixed; inset: 0; display: none; place-items: center; background: rgba(0,0,0,.6); z-index: 9; }
@@ -245,8 +237,6 @@ textarea {
 .cc img { display: block; }
 #help .kv { grid-template-columns: 14ch 1fr; }
 
-@keyframes blink { 50% { opacity: 0; } }
-.cur { animation: blink 1.1s steps(1) infinite; color: var(--accent); }
 @media (max-width: 760px) { #tasklist { display: none; } #wibar { grid-template-columns: auto auto; justify-content: space-between; } }
 </style>
 </head>
@@ -311,8 +301,7 @@ textarea {
    CONFIG - edit freely
    ====================================================================== */
 const CONFIG = {
-  // City is no longer hardcoded: click "set city" in the weather tile.
-  // The chosen city is saved in localStorage under "wx_city".
+  // The weather city is chosen with "set city" in the weather tile (saved in localStorage as "wx_city").
   weather: { tz: "auto", cacheMin: 30 },
   clockSeconds: false,
   // Icons for each tile: used in the top-bar toggles and tile headers.
@@ -440,13 +429,9 @@ const S = {
 const TILES = {};      // id -> { node, body, meta }
 const FEED_NAMES = Object.fromEntries(CONFIG.feeds.map(f => [f.id, f.name]));
 
-// Seed feeds from localStorage, or window.FEEDS
+// Seed feeds from the localStorage cache
 const cachedFeeds = store.get("feeds_cache", null);
-if (cachedFeeds && cachedFeeds.items) {
-  window.FEEDS = cachedFeeds;
-} else if (window.FEEDS && window.FEEDS.items) {
-  store.set("feeds_cache", window.FEEDS);
-}
+if (cachedFeeds && cachedFeeds.items) window.FEEDS = cachedFeeds;
 
 // Sync feeds, read status and weather city across tabs
 window.addEventListener("storage", e => {
@@ -592,15 +577,9 @@ async function fetchFeedItems(feed, perFeed = 40, nowSec = Math.floor(Date.now()
 
 async function loadFeeds(force = false) {
   if (isFetchingFeeds) return;
-  const cached = store.get("feeds_cache", null) || window.FEEDS;
+  const cached = store.get("feeds_cache", null);
   const nowSec = Math.floor(Date.now() / 1000);
   const cacheMin = CONFIG.feedCacheMin || 30;
-
-  // Use cached data immediately if available
-  if (cached && !window.FEEDS) {
-    window.FEEDS = cached;
-    renderFeed();
-  }
 
   // If cache is fresh, do NOT fetch on new tabs
   if (!force && cached && cached.updated && (nowSec - cached.updated < cacheMin * 60)) {
@@ -1058,7 +1037,7 @@ function renderCve() {
     const col = el("div", "cve-col"), head = el("div", "cve-h"), d = cveData[k];
     head.append(el("span", "acc", title), el("span", "dim", sub));
     col.append(head);
-    if (!d) col.append(el(cveErr[k] ? "div" : "div", cveErr[k] ? "alert" : "dim", cveErr[k] ? "unavailable (blocked or offline)" : cveLoading ? "loading…" : "no data"));
+    if (!d) col.append(el("div", cveErr[k] ? "alert" : "dim", cveErr[k] ? "unavailable (blocked or offline)" : cveLoading ? "loading…" : "no data"));
     else {
       if (cveErr[k]) col.append(el("div", "alert", "refresh failed, showing last data"));
       if (!d.items.length) col.append(el("div", "dim", "nothing published in this window"));
