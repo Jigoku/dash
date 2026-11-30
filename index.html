@@ -54,9 +54,10 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 }
 #taglist, #tasklist, #pills { display: flex; gap: 4px; align-items: center; }
 #tasklist { justify-content: center; min-width: 0; overflow: hidden; }
-.tag { padding: 1px 9px; border-radius: 3px; color: var(--dim); }
-.tag.has { color: var(--text); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--dim); }
-.tag.on { background: var(--accent); color: var(--bg); text-decoration: none; font-weight: 700; }
+.tag { min-width: 24px; padding: 1px 7px; border-radius: 3px; color: var(--dim); text-align: center; }
+.tag.has { color: var(--text); }
+.tag.on { background: var(--accent); color: var(--bg); font-weight: 700; }
+#tagname { margin-left: 8px; color: var(--accent); white-space: nowrap; }
 /* taskbar-style widget toggles: dim = hidden, accent-shaded = shown */
 .task {
   display: inline-flex; align-items: center; gap: 6px;
@@ -1188,9 +1189,10 @@ const currentLayout = () => currentTag().layouts[S.layout[S.tag] || 0];
 function renderWibar() {
   const tl = $("#taglist"); tl.textContent = "";
   CONFIG.tags.forEach((tag, i) => {
-    const b = el("button", "tag" + (i === S.tag ? " on" : " has"), (i + 1) + ":" + tag.name);
-    b.onclick = () => setTag(i); tl.append(b);
+    const b = el("button", "tag" + (i === S.tag ? " on" : " has"), String(i + 1));
+    b.title = tag.name; b.onclick = () => setTag(i); tl.append(b);
   });
+  tl.append(el("span", null, currentTag().name)); tl.lastChild.id = "tagname";
   const tk = $("#tasklist"); tk.textContent = "";
   const shown = shownIds();
   Object.keys(TILES).forEach(id => {
