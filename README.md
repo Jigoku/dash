@@ -65,6 +65,19 @@ Press `/` or `:`, type, then `Enter`.
 
 Click the city name (or "set city") in the weather tile header, type a city, press `Enter`, and pick a result. `Esc` or "cancel" closes the picker without changing anything.
 
+## Widget toggles
+
+The icons in the middle of the top bar work like taskbar buttons, one per tile on the current tag (`☰` feed, `☁` weather, `↗` links, `▦` calendar, `✎` notes). Click one to hide or show that tile: dim means hidden, accent-shaded means shown. A tile you switch back on takes focus.
+
+- With everything shown, the tag's preset layout is used. With something hidden, the remaining tiles are re-flowed automatically (feed gets the large left column, the rest stack beside it).
+- Hidden tiles are remembered per tag.
+- In the `max` layout, or a layout that only shows some tiles (like feeds > `wide`), clicking an icon brings that tile into view instead of toggling.
+- Icons are set in `CONFIG.icons`.
+
+## Accent colour
+
+The two rows of small coloured tiles in the bottom right, in their own box beside the command bar, set the accent colour. Click one to switch; the active tile is outlined. Hover for its name. Colours are listed in `CONFIG.accents` (5 per row), and the first one is the default.
+
 ## Persistence
 
 Stored in the browser's localStorage, so it survives new tabs and restarts:
@@ -73,8 +86,10 @@ Stored in the browser's localStorage, so it survives new tabs and restarts:
 |---|---|
 | `notes` | Scratchpad text |
 | `wx_city` | Weather city (name, lat, lon) |
+| `accent` | Chosen accent colour |
 | `feeds_cache` | Cached feed items (refetched after `feedCacheMin`, default 30 min) |
 | `read` | Read feed items (last 1500) |
 | `tag`, `layout`, `focus` | Current tag, per-tag layout, focused tile |
+| `hidden` | Tiles toggled off, per tag |
 
 Clearing site data resets all of this.
