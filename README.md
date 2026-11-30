@@ -72,6 +72,12 @@ The `⚙` button in the bottom right, next to the accent swatches, opens a dialo
 - **Reset to defaults** asks for confirmation, then clears layout, tag, hidden and added tiles, accent colour, weather city, converter settings, read items and cached feeds, and reloads. Notes are kept unless you tick "also delete notes".
 - **About** shows the author, a link to https://github.com/Jigoku/dash, and the CC0 1.0 badge (loaded from Wikimedia, so it needs a network connection to display).
 
+## Space weather
+
+The `space` tile (`✦`) shows live data from NOAA's Space Weather Prediction Center (https://www.spaceweather.gov/): the NOAA R/S/G scales now with the 24 hour maximum, the planetary Kp index with a 48 hour sparkline, solar wind speed and density, the interplanetary magnetic field Bz, the current GOES X-ray flare class, and the 3 day geomagnetic (G) forecast. Values turn the alert colour for Kp 5 or more, Bz at or below -10 nT, M-class flares or stronger, and scale 3 or more.
+
+Data comes from `services.swpc.noaa.gov` and is cached in localStorage for `CONFIG.space.cacheMin` minutes (default 10). If a part fails to load, the last good value is kept; if everything fails, the tile is marked stale. It lives on the `tools` tag and can be opened on any tag from the top-bar `✦` icon.
+
 ## Unit converter
 
 The `convert` tile (`⇄`) lives on the `tools` tag (key `5`). Pick a category (temperature, length, weight, volume, speed), type a value, and choose the from and to units; the result updates as you type, and a list below shows the value in every other unit of that category. The `⇄` button swaps the units, and clicking the result copies the number.
@@ -101,6 +107,7 @@ Stored in the browser's localStorage, so it survives new tabs and restarts:
 | `wx_city` | Weather city (name, lat, lon) |
 | `accent` | Chosen accent colour |
 | `conv` | Converter category, value and chosen units |
+| `sw_cache` | Cached space weather data |
 | `feeds_cache` | Cached feed items (refetched after `feedCacheMin`, default 30 min) |
 | `read` | Read feed items (last 1500) |
 | `tag`, `layout`, `focus` | Current tag, per-tag layout, focused tile |
