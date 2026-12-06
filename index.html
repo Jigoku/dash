@@ -680,13 +680,16 @@ function renderFeed() {
   if (S.sel >= items.length) S.sel = Math.max(0, items.length - 1);
   items.forEach((it, i) => {
     const a = el("a", "row" + (S.read.has(it.link) ? " read" : "") + (i === S.sel ? " sel" : ""));
-    a.href = it.link; a.title = it.title;
+    a.href = it.link; a.title = it.title; a.dataset.i = i;
     a.append(el("span", "age", ago(it.ts)), el("span", "src", FEED_NAMES[it.src] || it.src), el("span", "ttl", it.title));
-    a.addEventListener("click", () => markRead(it.link, a));
-    a.addEventListener("auxclick", () => markRead(it.link, a)); // Middle-click support
-    a.addEventListener("mouseenter", () => { S.sel = i; highlightSel(); });
     list.append(a);
   });
+  // one set of listeners for the whole list (rows carry their index in data-i)
+  const rowOf = e => e.target.closest && e.target.closest(".row");
+  const read = e => { const a = rowOf(e); if (a && items[a.dataset.i]) markRead(items[a.dataset.i].link, a); };
+  list.addEventListener("click", read);
+  list.addEventListener("auxclick", e => { if (e.button === 1) read(e); });   // middle-click opens in a new tab
+  list.addEventListener("mouseover", e => { const a = rowOf(e); if (a && +a.dataset.i !== S.sel) { S.sel = +a.dataset.i; highlightSel(); } });
   t.body.append(f, list);
   const cols2 = !!currentLayout().feedCols;
   list.style.columnCount = cols2 ? 2 : ""; list.style.columnGap = cols2 ? "14px" : ""; list.style.columnRule = cols2 ? "1px solid var(--border)" : "";
@@ -701,7 +704,10 @@ function tickFeedAges() {
 }
 function highlightSel() {
   const rows = $("#rows"); if (!rows) return;
-  [...rows.children].forEach((r, i) => r.classList.toggle("sel", i === S.sel));
+  const prev = rows.querySelector(".row.sel"), cur = rows.children[S.sel];
+  if (prev === cur) return;
+  if (prev) prev.classList.remove("sel");
+  if (cur) cur.classList.add("sel");
 }
 function updateUnreadCount() {
   const t = TILES.feed, d = window.FEEDS;
