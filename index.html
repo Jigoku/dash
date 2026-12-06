@@ -335,9 +335,11 @@ const CONFIG = {
     { id: "dw",       name: "distrowatch", url: "https://distrowatch.com/news/dw.xml" },
     { id: "techradar", name: "techradar", url: "https://www.techradar.com/uk/feeds/tag/computing" },
   ],
+  // Tried in order when a site blocks cross-origin requests (feeds, space weather, CVE data).
   corsProxies: [
     url => "https://api.allorigins.win/raw?url=" + encodeURIComponent(url),
     url => "https://corsproxy.io/?url=" + encodeURIComponent(url),
+    url => "https://corsproxy.net/?url=" + encodeURIComponent(url),
   ],
   // Single-key shortcuts only fire while the links tile is focused.
   // Avoid h j k l f / : ? and digits (they are global).
@@ -552,11 +554,10 @@ async function fetchFeedItems(feed, perFeed = 40, nowSec = Math.floor(Date.now()
     }
   } catch (_) {}
 
-  // 3. Raw CORS XML Proxy fallback (bypasses rss2json rate limits)
-  try {
-    const items = fromXml(await fetchT("https://corsproxy.net/?url=" + encodeURIComponent(feed.url), 7000, "text"));
-    if (items.length) return items;
-  } catch (_) {}
+  // 3. Raw XML through the CORS proxies in CONFIG (bypasses rss2json rate limits)
+  for (const wrap of CONFIG.corsProxies) {
+    try { const items = fromXml(await fetchT(wrap(feed.url), 7000, "text")); if (items.length) return items; } catch (_) {}
+  }
 
   throw new Error("Unable to fetch feed");
 }
@@ -848,10 +849,9 @@ const swFetch = path => corsFetch(SWPC + path);
 
 // Fetch JSON directly, falling back to the CORS proxies in CONFIG if the browser blocks it.
 async function corsFetch(url, useProxy = true) {
-  const get = u => fetchT(u);
-  try { return await get(url); } catch (e) { if (!useProxy) throw e; }
-  for (const wrap of CONFIG.corsProxies) { try { return await get(wrap(url)); } catch (_) {} }
-  throw new Error("swpc fetch failed");
+  try { return await fetchT(url); } catch (e) { if (!useProxy) throw e; }
+  for (const wrap of CONFIG.corsProxies) { try { return await fetchT(wrap(url)); } catch (_) {} }
+  throw new Error("fetch failed, direct and via proxies: " + url);
 }
 const swFirst = async paths => { for (const p of paths) { try { return await swFetch(p); } catch (_) {} } return null; };
 
