@@ -474,6 +474,7 @@ function makeTile(id, glyph, label) {
 
 /* ---- feed ---- */
 let isFetchingFeeds = false;
+let feedTop = 0;   // last scroll position of the feed (a hidden tile reads 0, so track it as it scrolls)
 
 function cleanFeedText(text) {
   if (!text) return "";
@@ -656,14 +657,12 @@ function renderFeed() {
     t.body.append(m); return;
   }
   const items = visibleItems();
-  const unread = items.filter(i => !S.read.has(i.link)).length;
-  t.meta.textContent = unread + " unread · updated " + agoLong(d.updated) + (isFetchingFeeds ? " · updating…" : "");
-  if (Date.now() / 1000 - d.updated > 6 * 3600) t.meta.classList.add("alert"); else t.meta.classList.remove("alert");
+  updateUnreadCount();
 
   const f = el("div"); f.id = "filters";
   [["all", "all"], ...CONFIG.feeds.map(x => [x.id, x.name])].forEach(([id, name]) => {
     const c = el("button", "chip" + (S.filter === id ? " on" : ""), name);
-    c.onclick = () => { S.filter = id; S.sel = 0; renderFeed(); };
+    c.onclick = () => { S.filter = id; S.sel = 0; feedTop = 0; renderFeed(); };
     f.append(c);
   });
   const list = el("div"); list.id = "rows";
@@ -680,6 +679,14 @@ function renderFeed() {
   t.body.append(f, list);
   const cols2 = !!currentLayout().feedCols;
   list.style.columnCount = cols2 ? 2 : ""; list.style.columnGap = cols2 ? "14px" : ""; list.style.columnRule = cols2 ? "1px solid var(--border)" : "";
+  t.body.scrollTop = feedTop;   // keep the reading position across rebuilds
+}
+// Timer tick: refresh the "5m" ages and the header in place, without rebuilding the list.
+function tickFeedAges() {
+  const rows = $("#rows"), items = visibleItems();
+  if (!rows || rows.children.length !== items.length) return renderFeed();
+  items.forEach((it, i) => { rows.children[i].firstChild.textContent = ago(it.ts); });
+  updateUnreadCount();
 }
 function highlightSel() {
   const rows = $("#rows"); if (!rows) return;
@@ -691,6 +698,7 @@ function updateUnreadCount() {
   const items = visibleItems();
   const unread = items.filter(i => !S.read.has(i.link)).length;
   t.meta.textContent = unread + " unread · updated " + agoLong(d.updated) + (isFetchingFeeds ? " · updating…" : "");
+  t.meta.classList.toggle("alert", Date.now() / 1000 - d.updated > 6 * 3600);
 }
 function markRead(link, rowEl) {
   S.read.add(link);
@@ -1574,7 +1582,7 @@ document.addEventListener("keydown", e => {
     }
     if (k === "Enter" && items[S.sel]) { markRead(items[S.sel].link); return go(items[S.sel].link, e.shiftKey); }
     if (k === "f") {
-      const ids = ["all", ...CONFIG.feeds.map(f => f.id)]; S.filter = ids[(ids.indexOf(S.filter) + 1) % ids.length]; S.sel = 0; return renderFeed();
+      const ids = ["all", ...CONFIG.feeds.map(f => f.id)]; S.filter = ids[(ids.indexOf(S.filter) + 1) % ids.length]; S.sel = 0; feedTop = 0; return renderFeed();
     }
     if (k === "m" && items[S.sel]) {
       e.preventDefault();
@@ -1621,7 +1629,8 @@ $("#reset-yes").addEventListener("click", () => {
 /* ======================================================================
    boot
    ====================================================================== */
-makeTile("feed", CONFIG.icons.feed, "feed"); makeTile("weather", CONFIG.icons.weather, "weather"); makeTile("links", CONFIG.icons.links, "links");
+makeTile("feed", CONFIG.icons.feed, "feed");
+TILES.feed.body.addEventListener("scroll", e => { if (e.target.offsetParent) feedTop = e.target.scrollTop; }, { passive: true }); makeTile("weather", CONFIG.icons.weather, "weather"); makeTile("links", CONFIG.icons.links, "links");
 makeTile("cal", CONFIG.icons.cal, "calendar"); makeTile("notes", CONFIG.icons.notes, "notes");
 makeTile("convert", CONFIG.icons.convert, "convert"); makeTile("space", CONFIG.icons.space, "space weather"); makeTile("cve", CONFIG.icons.cve, "cve");
 buildPills(); buildSwatches(); applyAccent(store.get("accent", CONFIG.accents[0][1]));
@@ -1635,7 +1644,7 @@ loadCve();
 loadFeeds();
 setInterval(tickClock, CONFIG.clockSeconds ? 1000 : 15000);
 setInterval(renderCal, 600000);
-setInterval(() => { renderFeed(); }, 120000);
+setInterval(tickFeedAges, 120000);
 setInterval(loadWeather, CONFIG.weather.cacheMin * 60000);
 setInterval(loadSpace, CONFIG.space.cacheMin * 60000);
 setInterval(loadCve, CONFIG.cve.cacheMin * 60000);
