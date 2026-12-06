@@ -449,6 +449,12 @@ const S = {
   sizes: store.get("sizes", {}),       // resized track sizes, per tag + layout + arrangement of slots
 };
 const TILES = {};      // id -> { node, body, meta }
+// Tiles that aren't on screen skip rendering and are drawn when shown (see applyLayout)
+const RENDER = {}, missed = new Set();   // id -> render function; ids that missed a render while hidden
+const offscreen = id => {
+  if (!TILES[id] || !TILES[id].node.classList.contains("hidden")) return false;
+  missed.add(id); return true;
+};
 const FEED_NAMES = Object.fromEntries(CONFIG.feeds.map(f => [f.id, f.name]));
 
 // Seed feeds from the localStorage cache
@@ -633,6 +639,7 @@ function visibleItems() {
   return d.items.filter(i => S.filter === "all" || i.src === S.filter).slice(0, CONFIG.feedLimit);
 }
 function renderFeed() {
+  if (offscreen("feed")) return;
   const t = TILES.feed, d = window.FEEDS;
   t.body.textContent = ""; t.body.id = "feedbody";
   if (!d || !d.items || !d.items.length) {
@@ -937,6 +944,7 @@ function xrayClass(f) {
 const kpText = kp => kp < 3 ? "quiet" : kp < 4 ? "unsettled" : kp < 5 ? "active" : "storm G" + Math.min(5, Math.floor(kp) - 4);
 
 function renderSpace() {
+  if (offscreen("space")) return;
   const t = TILES.space, d = spaceData;
   t.body.textContent = "";
   if (!d) {
@@ -1042,6 +1050,7 @@ function cveItem(kind, it) {
 }
 
 function renderCve() {
+  if (offscreen("cve")) return;
   const t = TILES.cve; t.body.textContent = ""; t.body.classList.add("cvebody");
   const wrap = el("div", "cve");
   [["kev", "CISA KEV", "known exploited"], ["nvd", "NVD", "last " + CONFIG.cve.nvdHours + "h"]].forEach(([k, title, sub]) => {
@@ -1416,7 +1425,9 @@ function applyLayout() {
   }
   const lb = $("#pill-layout"); if (lb) lb.lastChild.textContent = L.name;
   if (shown.length && !shown.includes(S.focus)) S.focus = shown[0];
-  renderFeed(); renderWibar(); paintFocus();
+  missed.delete("feed"); renderFeed();   // always: the layout decides its columns
+  [...missed].forEach(id => { if (shown.includes(id)) { missed.delete(id); RENDER[id](); } });
+  renderWibar(); paintFocus();
 }
 function cycleLayout() {
   const n = currentTag().layouts.length;
@@ -1634,6 +1645,7 @@ makeTile("feed", CONFIG.icons.feed, "feed");
 TILES.feed.body.addEventListener("scroll", e => { if (e.target.offsetParent) feedTop = e.target.scrollTop; }, { passive: true }); makeTile("weather", CONFIG.icons.weather, "weather"); makeTile("links", CONFIG.icons.links, "links");
 makeTile("cal", CONFIG.icons.cal, "calendar"); makeTile("notes", CONFIG.icons.notes, "notes");
 makeTile("convert", CONFIG.icons.convert, "convert"); makeTile("space", CONFIG.icons.space, "space weather"); makeTile("cve", CONFIG.icons.cve, "cve");
+Object.assign(RENDER, { feed: renderFeed, space: renderSpace, cve: renderCve });
 buildPills(); buildSwatches(); applyAccent(store.get("accent", CONFIG.accents[0][1]));
 renderLinks(); renderCal(); renderNotes(); renderConvert();
 if (S.tag >= CONFIG.tags.length) S.tag = 0;
@@ -1650,7 +1662,10 @@ setInterval(tickFeedAges, 120000);
 // One scheduler: every minute each loader checks its own cache and only fetches once it has expired
 // (separate cacheMin timers fired a moment before the cache they had just written went stale, so each
 // refresh slipped a whole interval). Also catch up as soon as a background tab is shown again.
-function refreshStale() { loadWeather(true); loadSpace(false, true); loadCve(false, true); loadFeeds(false, true); }
+function refreshStale() {
+  if (document.hidden) return;   // background tab: caught up by visibilitychange when shown
+  loadWeather(true); loadSpace(false, true); loadCve(false, true); loadFeeds(false, true);
+}
 setInterval(refreshStale, 60000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { tickClock(); refreshStale(); } });
 </script>
