@@ -1160,8 +1160,13 @@ function renderLinks() {
 }
 
 /* ---- calendar ---- */
+let calDay = "";   // date the calendar was drawn for
+const tickZones = (n = new Date()) => document.querySelectorAll(".zt").forEach(z => {
+  z.textContent = n.toLocaleTimeString("en-GB", { timeZone: z.dataset.tz, hour: "2-digit", minute: "2-digit" });
+});
 function renderCal() {
   const t = TILES.cal, now = new Date(), y = now.getFullYear(), m = now.getMonth();
+  calDay = now.toDateString();
   t.body.textContent = "";
   const doy = Math.floor((now - new Date(y, 0, 0)) / 86400000);
   const total = (y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0)) ? 366 : 365;
@@ -1174,10 +1179,11 @@ function renderCal() {
   const info = el("div", "kv"); info.style.marginTop = "10px";
   info.append(el("span", null, "day"), el("span", null, doy + " / " + total));
   CONFIG.extraZones.forEach(([n, tz]) => {
-    const s = new Date().toLocaleTimeString("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit" });
-    info.append(el("span", null, n), el("span", null, s));
+    const z = el("span", "zt"); z.dataset.tz = tz;   // filled in (and kept current) by tickClock
+    info.append(el("span", null, n), z);
   });
   t.body.append(g, info);
+  tickZones(now);
 }
 
 /* ---- notes ---- */
@@ -1251,6 +1257,7 @@ window.addEventListener("online", () => { updateNet(); loadWeather(); loadSpace(
 window.addEventListener("offline", updateNet);
 function tickClock() {
   const n = new Date();
+  if (n.toDateString() !== calDay) renderCal(); else tickZones(n);
   $("#pill-date").lastChild.textContent = n.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }).toLowerCase().replace(",", "");
   $("#pill-clock").lastChild.textContent = pad(n.getHours()) + ":" + pad(n.getMinutes()) + (CONFIG.clockSeconds ? ":" + pad(n.getSeconds()) : "");
 }
@@ -1636,15 +1643,16 @@ loadWeather();
 loadSpace();
 loadCve();
 loadFeeds();
-setInterval(tickClock, CONFIG.clockSeconds ? 1000 : 15000);
-setInterval(renderCal, 600000);
+// Tick on the second, or on the minute boundary (not every 15 s, which could show a minute up to 15 s late)
+if (CONFIG.clockSeconds) setInterval(tickClock, 1000);
+else setTimeout(() => { tickClock(); setInterval(tickClock, 60000); }, 60000 - Date.now() % 60000 + 50);
 setInterval(tickFeedAges, 120000);
 // One scheduler: every minute each loader checks its own cache and only fetches once it has expired
 // (separate cacheMin timers fired a moment before the cache they had just written went stale, so each
 // refresh slipped a whole interval). Also catch up as soon as a background tab is shown again.
 function refreshStale() { loadWeather(true); loadSpace(false, true); loadCve(false, true); loadFeeds(false, true); }
 setInterval(refreshStale, 60000);
-document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshStale(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { tickClock(); refreshStale(); } });
 </script>
 </body>
 </html>
