@@ -131,6 +131,7 @@ button.pill:hover { outline: 1px solid var(--border); }
 #filters { display: flex; gap: 6px; flex-wrap: wrap; padding: 4px 6px 6px; border-bottom: 1px solid var(--border); margin-bottom: 4px; }
 .chip { padding: 0 8px; border: 1px solid var(--border); border-radius: 999px; color: var(--dim); }
 .chip.on { border-color: var(--accent); color: var(--accent); }
+.chip.fail { border-style: dashed; border-color: color-mix(in srgb, var(--alert) 60%, transparent); color: var(--alert); }   /* feed failed its last fetch (showing older items) */
 
 /* weather */
 .wx-now { display: flex; align-items: baseline; gap: 12px; }
@@ -674,7 +675,9 @@ function renderFeed() {
 
   const f = el("div"); f.id = "filters";
   [["all", "all"], ...CONFIG.feeds.map(x => [x.id, x.name])].forEach(([id, name]) => {
-    const c = el("button", "chip" + (S.filter === id ? " on" : ""), name);
+    const st = d.status && d.status[id], failed = st && !st.ok;
+    const c = el("button", "chip" + (S.filter === id ? " on" : "") + (failed ? " fail" : ""), name);
+    if (failed) c.title = "last fetch failed: " + (st.error || "unknown error") + " · showing older items";
     c.onclick = () => { S.filter = id; S.sel = 0; feedTop = 0; renderFeed(); };
     f.append(c);
   });
