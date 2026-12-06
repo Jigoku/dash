@@ -868,6 +868,8 @@ function openCityPicker() {
         b.append(el("span", null, p.name),
           el("span", "dim", [p.admin1, p.country_code].filter(Boolean).join(", ")));
         b.onclick = () => {
+          const old = getCity();   // drop the old city's cached forecast
+          if (old) try { localStorage.removeItem("wx:" + old.lat + "," + old.lon); } catch (_) {}
           store.set("wx_city", { name: p.name, lat: p.latitude, lon: p.longitude });
           picking = false;
           weatherData = null;
