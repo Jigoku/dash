@@ -428,6 +428,9 @@ async function fetchT(url, ms = 8000, as = "json") {
     return await (as === "text" ? r.text() : r.json());
   } finally { clearTimeout(to); }
 }
+// Scheduled refreshes that fail are retried at most every RETRY_MS (per source), not every minute.
+const RETRY_MS = 5 * 60000, lastTry = {};
+const attempt = name => { if (Date.now() - (lastTry[name] || 0) < RETRY_MS) return false; lastTry[name] = Date.now(); return true; };
 function agoLong(ts) { const a = ago(ts); return a.endsWith("m") && +a.slice(0, -1) < 2 ? "just now" : a + " ago"; }
 
 /* ======================================================================
@@ -563,7 +566,7 @@ async function fetchFeedItems(feed, perFeed = 40) {
   throw new Error("Unable to fetch feed");
 }
 
-async function loadFeeds(force = false) {
+async function loadFeeds(force = false, quiet = false) {
   if (isFetchingFeeds) return;
   const cached = store.get("feeds_cache", null);
   const nowSec = Math.floor(Date.now() / 1000);
@@ -579,6 +582,7 @@ async function loadFeeds(force = false) {
   if (!force && (Date.now() - lock < 60000)) {
     return;
   }
+  if (quiet && !attempt("feeds")) return;
   store.set("feeds_fetching_lock", Date.now());
 
   isFetchingFeeds = true;
@@ -730,19 +734,25 @@ function setCityMeta(t, label, stale) {
   if (stale) t.meta.append(" · stale");
 }
 
-async function loadWeather() {
+let wxShownT = 0;   // cache time of the weather on screen
+// quiet (scheduler): do nothing while the cache is fresh and already shown, and retry failures at most every RETRY_MS
+async function loadWeather(quiet = false) {
   const city = getCity();
-  if (!city) { weatherData = null; return renderWeather(); }
+  if (!city) { if (quiet) return; weatherData = null; return renderWeather(); }
   const w = CONFIG.weather, key = "wx:" + city.lat + "," + city.lon;
   const cached = store.get(key, null);
-  if (cached && Date.now() - cached.t < w.cacheMin * 60000) { weatherData = cached.d; weatherData.stale = false; return renderWeather(); }
+  if (cached && Date.now() - cached.t < w.cacheMin * 60000) {
+    if (quiet && cached.t === wxShownT) return;
+    weatherData = cached.d; weatherData.stale = false; wxShownT = cached.t; return renderWeather();
+  }
+  if (quiet && !attempt("weather")) return;
   const url = "https://api.open-meteo.com/v1/forecast?latitude=" + city.lat + "&longitude=" + city.lon +
     "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,wind_direction_10m,relative_humidity_2m" +
     "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max" +
     "&timezone=" + encodeURIComponent(w.tz || "auto") + "&wind_speed_unit=mph&forecast_days=5";
   try {
     weatherData = await fetchT(url); weatherData.stale = false;
-    store.set(key, { t: Date.now(), d: weatherData });
+    wxShownT = Date.now(); store.set(key, { t: wxShownT, d: weatherData });
   } catch (e) {
     weatherData = cached ? Object.assign(cached.d, { stale: true }) : null;
   }
@@ -893,10 +903,12 @@ function swParse(scales, kp, wind, mag, xr) {
   };
 }
 
-async function loadSpace(force = false) {
+async function loadSpace(force = false, quiet = false) {
   const cached = store.get("sw_cache", null);
-  if (!spaceData && cached) spaceData = cached;
-  if (!force && cached && Date.now() - cached.t < CONFIG.space.cacheMin * 60000) return renderSpace();
+  const newer = cached && (!spaceData || cached.t > spaceData.t);   // first load, or another tab refreshed it
+  if (newer) spaceData = cached;
+  if (!force && cached && Date.now() - cached.t < CONFIG.space.cacheMin * 60000) return quiet && !newer ? undefined : renderSpace();
+  if (quiet && !attempt("space")) return newer ? renderSpace() : undefined;
   spaceLoading = true; renderSpace();
   const [scales, kp, wind, mag, xr] = await Promise.all([
     swFirst(["/products/noaa-scales.json"]),
@@ -1002,9 +1014,13 @@ async function cveNvd() {
   }).sort((a, b) => b.ts - a.ts).slice(0, CONFIG.cve.keep);
 }
 
-async function loadCve(force = false) {
+async function loadCve(force = false, quiet = false) {
+  const stored = store.get("cve_cache", null) || {};   // another tab may have refreshed a column
+  let newer = false;
+  ["kev", "nvd"].forEach(k => { if (stored[k] && (!cveData[k] || stored[k].t > cveData[k].t)) { cveData[k] = stored[k]; newer = true; } });
   const fresh = k => cveData[k] && Date.now() - cveData[k].t < CONFIG.cve.cacheMin * 60000;
-  if (!force && fresh("kev") && fresh("nvd")) return renderCve();
+  if (!force && fresh("kev") && fresh("nvd")) return quiet && !newer ? undefined : renderCve();
+  if (quiet && !attempt("cve")) return newer ? renderCve() : undefined;
   cveLoading = true; renderCve();
   const job = (k, fn) => fn().then(items => { cveData[k] = { t: Date.now(), items }; cveErr[k] = false; }).catch(() => { cveErr[k] = true; });
   await Promise.all([ (force || !fresh("kev")) && job("kev", cveKev), (force || !fresh("nvd")) && job("nvd", cveNvd) ].filter(Boolean));
@@ -1623,10 +1639,12 @@ loadFeeds();
 setInterval(tickClock, CONFIG.clockSeconds ? 1000 : 15000);
 setInterval(renderCal, 600000);
 setInterval(tickFeedAges, 120000);
-setInterval(loadWeather, CONFIG.weather.cacheMin * 60000);
-setInterval(loadSpace, CONFIG.space.cacheMin * 60000);
-setInterval(loadCve, CONFIG.cve.cacheMin * 60000);
-setInterval(() => { loadFeeds(); }, (CONFIG.feedCacheMin || 30) * 60000);
+// One scheduler: every minute each loader checks its own cache and only fetches once it has expired
+// (separate cacheMin timers fired a moment before the cache they had just written went stale, so each
+// refresh slipped a whole interval). Also catch up as soon as a background tab is shown again.
+function refreshStale() { loadWeather(true); loadSpace(false, true); loadCve(false, true); loadFeeds(false, true); }
+setInterval(refreshStale, 60000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshStale(); });
 </script>
 </body>
 </html>
