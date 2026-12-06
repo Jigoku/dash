@@ -61,7 +61,8 @@ Letters and links are set in `CONFIG.links`. Avoid `h j k l f r m` and digits th
 
 Press `/` or `:`, type, then `Enter`.
 
-- A full URL (`https://...`) or a bare domain (`example.com`) opens directly.
+- A full URL (`https://...`) or a bare domain (`example.com`, `example.com:8443/path`) opens directly over https.
+- `localhost` or an IPv4 address (`localhost:3000`, `192.168.1.1/admin`) opens over http.
 - `r` or `refresh` refreshes the feeds.
 - Anything else goes to DuckDuckGo, so bangs work (`!yt`, `!gh`, `!aw`, ...).
 
