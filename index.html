@@ -417,6 +417,15 @@ function ago(ts) {
   if (s < 86400) return Math.round(s / 3600) + "h";
   return Math.round(s / 86400) + "d";
 }
+// fetch with a timeout that also covers reading the body; as = "json" | "text"
+async function fetchT(url, ms = 8000, as = "json") {
+  const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), ms);
+  try {
+    const r = await fetch(url, { signal: ctl.signal });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    return await (as === "text" ? r.text() : r.json());
+  } finally { clearTimeout(to); }
+}
 function agoLong(ts) { const a = ago(ts); return a.endsWith("m") && +a.slice(0, -1) < 2 ? "just now" : a + " ago"; }
 
 /* ======================================================================
@@ -522,66 +531,31 @@ function parseFeedXml(xmlStr) {
 }
 
 async function fetchFeedItems(feed, perFeed = 40, nowSec = Math.floor(Date.now() / 1000)) {
+  const fromXml = text => parseFeedXml(text).slice(0, perFeed).map(it => ({ ...it, src: feed.id, ts: it.ts || nowSec }));
+
   // 1. Direct fetch (works if server sends open CORS, like theregister.com)
-  try {
-    const ctl = new AbortController();
-    const to = setTimeout(() => ctl.abort(), 4000);
-    const res = await fetch(feed.url, { signal: ctl.signal });
-    clearTimeout(to);
-    if (res.ok) {
-      const text = await res.text();
-      const parsed = parseFeedXml(text).slice(0, perFeed);
-      if (parsed.length > 0) {
-        return parsed.map(it => ({ ...it, src: feed.id, ts: it.ts || nowSec }));
-      }
-    }
-  } catch (_) {}
+  try { const items = fromXml(await fetchT(feed.url, 4000, "text")); if (items.length) return items; } catch (_) {}
 
   // 2. RSS-to-JSON API (fast, handles standard RSS/Atom feeds from file://)
   try {
-    const apiUrl = "https://api.rss2json.com/v1/api.json?rss_url=" + encodeURIComponent(feed.url);
-    const ctl = new AbortController();
-    const to = setTimeout(() => ctl.abort(), 6000);
-    const res = await fetch(apiUrl, { signal: ctl.signal });
-    clearTimeout(to);
-    if (res.ok) {
-      const data = await res.json();
-      if (data.status === "ok" && data.items && data.items.length) {
-        return data.items.filter(it => safeUrl(it.link)).slice(0, perFeed).map(it => {
-          let ts = null;
-          if (it.pubDate) {
-            const d = Date.parse(it.pubDate.replace(" ", "T") + (it.pubDate.includes("Z") || it.pubDate.includes("+") ? "" : "Z"));
-            if (!isNaN(d)) ts = Math.floor(d / 1000);
-            else {
-              const d2 = Date.parse(it.pubDate);
-              if (!isNaN(d2)) ts = Math.floor(d2 / 1000);
-            }
-          }
-          return {
-            title: cleanFeedText(it.title),
-            link: safeUrl(it.link),
-            ts: ts || nowSec,
-            src: feed.id,
-          };
-        });
-      }
+    const data = await fetchT("https://api.rss2json.com/v1/api.json?rss_url=" + encodeURIComponent(feed.url), 6000);
+    if (data.status === "ok" && data.items && data.items.length) {
+      return data.items.filter(it => safeUrl(it.link)).slice(0, perFeed).map(it => {
+        let ts = null;
+        if (it.pubDate) {   // rss2json gives "YYYY-MM-DD hh:mm:ss" in UTC
+          const d = Date.parse(it.pubDate.replace(" ", "T") + (it.pubDate.includes("Z") || it.pubDate.includes("+") ? "" : "Z"));
+          const d2 = isNaN(d) ? Date.parse(it.pubDate) : d;
+          if (!isNaN(d2)) ts = Math.floor(d2 / 1000);
+        }
+        return { title: cleanFeedText(it.title), link: safeUrl(it.link), ts: ts || nowSec, src: feed.id };
+      });
     }
   } catch (_) {}
 
   // 3. Raw CORS XML Proxy fallback (bypasses rss2json rate limits)
   try {
-    const proxyUrl = "https://corsproxy.net/?url=" + encodeURIComponent(feed.url);
-    const ctl = new AbortController();
-    const to = setTimeout(() => ctl.abort(), 7000);
-    const res = await fetch(proxyUrl, { signal: ctl.signal });
-    clearTimeout(to);
-    if (res.ok) {
-      const text = await res.text();
-      const parsed = parseFeedXml(text).slice(0, perFeed);
-      if (parsed.length > 0) {
-        return parsed.map(it => ({ ...it, src: feed.id, ts: it.ts || nowSec }));
-      }
-    }
+    const items = fromXml(await fetchT("https://corsproxy.net/?url=" + encodeURIComponent(feed.url), 7000, "text"));
+    if (items.length) return items;
   } catch (_) {}
 
   throw new Error("Unable to fetch feed");
@@ -753,10 +727,7 @@ async function loadWeather() {
     "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max" +
     "&timezone=" + encodeURIComponent(w.tz || "auto") + "&wind_speed_unit=mph&forecast_days=5";
   try {
-    const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 8000);
-    const r = await fetch(url, { signal: ctl.signal }); clearTimeout(to);
-    if (!r.ok) throw new Error(r.status);
-    weatherData = await r.json(); weatherData.stale = false;
+    weatherData = await fetchT(url); weatherData.stale = false;
     store.set(key, { t: Date.now(), d: weatherData });
   } catch (e) {
     weatherData = cached ? Object.assign(cached.d, { stale: true }) : null;
@@ -839,12 +810,8 @@ function openCityPicker() {
     res.textContent = "";
     res.append(el("div", "dim", "searching…"));
     try {
-      const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 8000);
-      const r = await fetch("https://geocoding-api.open-meteo.com/v1/search?name=" + encodeURIComponent(q) +
-        "&count=6&language=en&format=json", { signal: ctl.signal });
-      clearTimeout(to);
-      if (!r.ok) throw new Error(r.status);
-      const data = await r.json();
+      const data = await fetchT("https://geocoding-api.open-meteo.com/v1/search?name=" + encodeURIComponent(q) +
+        "&count=6&language=en&format=json");
       res.textContent = "";
       if (!data.results || !data.results.length) { res.append(el("div", "dim", "no matches")); return; }
       data.results.forEach(p => {
@@ -881,11 +848,7 @@ const swFetch = path => corsFetch(SWPC + path);
 
 // Fetch JSON directly, falling back to the CORS proxies in CONFIG if the browser blocks it.
 async function corsFetch(url, useProxy = true) {
-  const get = async u => {
-    const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 8000);
-    try { const r = await fetch(u, { signal: ctl.signal }); if (!r.ok) throw new Error(r.status); return await r.json(); }
-    finally { clearTimeout(to); }
-  };
+  const get = u => fetchT(u);
   try { return await get(url); } catch (e) { if (!useProxy) throw e; }
   for (const wrap of CONFIG.corsProxies) { try { return await get(wrap(url)); } catch (_) {} }
   throw new Error("swpc fetch failed");
