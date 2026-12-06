@@ -532,8 +532,9 @@ function parseFeedXml(xmlStr) {
   return items;
 }
 
-async function fetchFeedItems(feed, perFeed = 40, nowSec = Math.floor(Date.now() / 1000)) {
-  const fromXml = text => parseFeedXml(text).slice(0, perFeed).map(it => ({ ...it, src: feed.id, ts: it.ts || nowSec }));
+// Items without a date get ts: null here; loadFeeds fills in when each was first seen.
+async function fetchFeedItems(feed, perFeed = 40) {
+  const fromXml = text => parseFeedXml(text).slice(0, perFeed).map(it => ({ ...it, src: feed.id }));
 
   // 1. Direct fetch (works if server sends open CORS, like theregister.com)
   try { const items = fromXml(await fetchT(feed.url, 4000, "text")); if (items.length) return items; } catch (_) {}
@@ -549,7 +550,7 @@ async function fetchFeedItems(feed, perFeed = 40, nowSec = Math.floor(Date.now()
           const d2 = isNaN(d) ? Date.parse(it.pubDate) : d;
           if (!isNaN(d2)) ts = Math.floor(d2 / 1000);
         }
-        return { title: cleanFeedText(it.title), link: safeUrl(it.link), ts: ts || nowSec, src: feed.id };
+        return { title: cleanFeedText(it.title), link: safeUrl(it.link), ts, src: feed.id };
       });
     }
   } catch (_) {}
@@ -590,7 +591,7 @@ async function loadFeeds(force = false) {
   await Promise.allSettled(CONFIG.feeds.map(async feed => {
     if (!feed.url) return;
     try {
-      const items = await fetchFeedItems(feed, perFeed, nowSec);
+      const items = await fetchFeedItems(feed, perFeed);
       allItems.push(...items);
       status[feed.id] = { ok: true, count: items.length };
     } catch (err) {
@@ -601,8 +602,12 @@ async function loadFeeds(force = false) {
   isFetchingFeeds = false;
   store.set("feeds_fetching_lock", 0);
 
-  // A feed that failed this time keeps its items from the last good fetch (re-read: another tab may have refreshed)
+  // Re-read the cache: another tab may have refreshed it meanwhile
   const prev = (cleanFeeds(store.get("feeds_cache", null)) || window.FEEDS || {}).items || [];
+  // Undated items keep the time they were first seen, so they don't jump back to the top as "new" every refresh
+  const seen = new Map(prev.map(i => [i.link, i.ts]));
+  allItems.forEach(i => { if (!i.ts) i.ts = seen.get(i.link) || nowSec; });
+  // A feed that failed this time keeps its items from the last good fetch
   CONFIG.feeds.forEach(f => {
     if (status[f.id] && !status[f.id].ok) allItems.push(...prev.filter(i => i.src === f.id));
   });
