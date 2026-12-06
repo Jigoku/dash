@@ -614,7 +614,9 @@ async function loadFeeds(force = false) {
 
   if (Object.values(status).some(x => x.ok) && allItems.length > 0) {   // all failed: keep the old cache and its age
     allItems.sort((a, b) => (b.ts || 0) - (a.ts || 0));
-    const payload = { updated: nowSec, status, items: allItems };
+    const links = new Set();   // the same story can be in several feeds: keep the newest copy
+    const items = allItems.filter(i => !links.has(i.link) && links.add(i.link));
+    const payload = { updated: nowSec, status, items };
     window.FEEDS = payload;
     store.set("feeds_cache", payload);
   }
