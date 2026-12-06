@@ -1560,6 +1560,11 @@ document.addEventListener("keydown", e => {
   if (e.key === "Escape") { $("#help").classList.remove("on"); closeSettings(); if (typing) document.activeElement.blur(); return; }
   if ($("#settings").classList.contains("on")) return;   // dialog open: ignore shortcuts
   if (typing) return;
+  if (e.key === "Enter" && e.ctrlKey && !e.metaKey && !e.altKey && S.focus === "feed") {   // ctrl+enter: open in a new tab
+    const items = visibleItems(), it = items[S.sel];
+    if (it) { e.preventDefault(); markRead(it.link, $("#rows") && $("#rows").children[S.sel]); go(it.link, true); }
+    return;
+  }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   const k = e.key;
   if (k === "?") { $("#help").classList.toggle("on"); return; }
@@ -1601,9 +1606,6 @@ document.addEventListener("keydown", e => {
   if (S.focus === "links") {
     for (const [, list] of CONFIG.links) for (const [key, , url] of list) if (key === k) return go(url);
   }
-});
-document.addEventListener("keydown", e => {   // ctrl+enter = new tab (works from feed)
-  if (e.key === "Enter" && e.ctrlKey && S.focus === "feed") { const it = visibleItems()[S.sel]; if (it) { markRead(it.link); go(it.link, true); renderFeed(); } }
 });
 $("#cmdin").addEventListener("keydown", e => { if (e.key === "Enter") { runCommand(e.target.value); e.target.value = ""; } });
 $("#help").addEventListener("click", () => $("#help").classList.remove("on"));
