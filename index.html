@@ -464,13 +464,12 @@ const FEED_NAMES = Object.fromEntries(CONFIG.feeds.map(f => [f.id, f.name]));
 // Seed feeds from the localStorage cache
 // (items are re-checked with safeUrl: the cache may predate that check, or be edited by hand)
 const cleanFeeds = d => d && Array.isArray(d.items) ? { ...d, items: d.items.filter(i => i && safeUrl(i.link)) } : null;
-const cachedFeeds = cleanFeeds(store.get("feeds_cache", null));
-if (cachedFeeds) window.FEEDS = cachedFeeds;
+let feedData = cleanFeeds(store.get("feeds_cache", null));   // { updated, status, items } on screen
 
 // Sync feeds, read status and weather city across tabs
 window.addEventListener("storage", e => {
   if (e.key === "feeds_cache" && e.newValue) {
-    try { window.FEEDS = cleanFeeds(JSON.parse(e.newValue)); renderFeed(); } catch (_) {}
+    try { feedData = cleanFeeds(JSON.parse(e.newValue)); renderFeed(); } catch (_) {}
   }
   if (e.key === "read" && e.newValue) {
     try { S.read = new Set(JSON.parse(e.newValue)); renderFeed(); } catch (_) {}
@@ -629,7 +628,7 @@ async function loadFeeds(force = false, quiet = false) {
   store.set("feeds_fetching_lock", 0);
 
   // Re-read the cache: another tab may have refreshed it meanwhile
-  const prev = (cleanFeeds(store.get("feeds_cache", null)) || window.FEEDS || {}).items || [];
+  const prev = (cleanFeeds(store.get("feeds_cache", null)) || feedData || {}).items || [];
   // Undated items keep the time they were first seen, so they don't jump back to the top as "new" every refresh
   const seen = new Map(prev.map(i => [i.link, i.ts]));
   allItems.forEach(i => { if (!i.ts) i.ts = seen.get(i.link) || nowSec; });
@@ -643,20 +642,20 @@ async function loadFeeds(force = false, quiet = false) {
     const links = new Set();   // the same story can be in several feeds: keep the newest copy
     const items = allItems.filter(i => !links.has(i.link) && links.add(i.link));
     const payload = { updated: nowSec, status, items };
-    window.FEEDS = payload;
+    feedData = payload;
     store.set("feeds_cache", payload);
   }
   renderFeed();
 }
 
 function visibleItems() {
-  const d = window.FEEDS;
+  const d = feedData;
   if (!d || !d.items) return [];
   return d.items.filter(i => S.filter === "all" || i.src === S.filter).slice(0, CONFIG.feedLimit);
 }
 function renderFeed() {
   if (offscreen("feed")) return;
-  const t = TILES.feed, d = window.FEEDS;
+  const t = TILES.feed, d = feedData;
   t.body.textContent = ""; t.body.id = "feedbody";
   if (!d || !d.items || !d.items.length) {
     t.meta.textContent = isFetchingFeeds ? "updating…" : "no data";
@@ -716,7 +715,7 @@ function highlightSel() {
   if (cur) cur.classList.add("sel");
 }
 function updateUnreadCount() {
-  const t = TILES.feed, d = window.FEEDS;
+  const t = TILES.feed, d = feedData;
   if (!t || !d || !d.items) return;
   const items = visibleItems();
   const unread = items.filter(i => !S.read.has(i.link)).length;
