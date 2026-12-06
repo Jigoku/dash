@@ -409,6 +409,8 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
 };
 const pad = n => String(n).padStart(2, "0");
+// Only http(s) URLs may become links or be navigated to (feeds and proxies are untrusted: no javascript: etc.)
+const safeUrl = u => { try { const p = new URL(String(u).trim()); return /^https?:$/.test(p.protocol) ? p.href : null; } catch (_) { return null; } };
 function ago(ts) {
   const s = Math.max(0, Date.now() / 1000 - ts);
   if (s < 3600) return Math.max(1, Math.round(s / 60)) + "m";
@@ -436,13 +438,15 @@ const TILES = {};      // id -> { node, body, meta }
 const FEED_NAMES = Object.fromEntries(CONFIG.feeds.map(f => [f.id, f.name]));
 
 // Seed feeds from the localStorage cache
-const cachedFeeds = store.get("feeds_cache", null);
-if (cachedFeeds && cachedFeeds.items) window.FEEDS = cachedFeeds;
+// (items are re-checked with safeUrl: the cache may predate that check, or be edited by hand)
+const cleanFeeds = d => d && Array.isArray(d.items) ? { ...d, items: d.items.filter(i => i && safeUrl(i.link)) } : null;
+const cachedFeeds = cleanFeeds(store.get("feeds_cache", null));
+if (cachedFeeds) window.FEEDS = cachedFeeds;
 
 // Sync feeds, read status and weather city across tabs
 window.addEventListener("storage", e => {
   if (e.key === "feeds_cache" && e.newValue) {
-    try { window.FEEDS = JSON.parse(e.newValue); renderFeed(); } catch (_) {}
+    try { window.FEEDS = cleanFeeds(JSON.parse(e.newValue)); renderFeed(); } catch (_) {}
   }
   if (e.key === "read" && e.newValue) {
     try { S.read = new Set(JSON.parse(e.newValue)); renderFeed(); } catch (_) {}
@@ -508,6 +512,7 @@ function parseFeedXml(xmlStr) {
       const guid = node.querySelector("guid");
       if (guid && /^https?:\/\//i.test(guid.textContent.trim())) link = guid.textContent.trim();
     }
+    link = safeUrl(link);
     if (title && link) {
       items.push({ title, link, ts: date });
     }
@@ -541,7 +546,7 @@ async function fetchFeedItems(feed, perFeed = 40, nowSec = Math.floor(Date.now()
     if (res.ok) {
       const data = await res.json();
       if (data.status === "ok" && data.items && data.items.length) {
-        return data.items.slice(0, perFeed).map(it => {
+        return data.items.filter(it => safeUrl(it.link)).slice(0, perFeed).map(it => {
           let ts = null;
           if (it.pubDate) {
             const d = Date.parse(it.pubDate.replace(" ", "T") + (it.pubDate.includes("Z") || it.pubDate.includes("+") ? "" : "Z"));
@@ -553,7 +558,7 @@ async function fetchFeedItems(feed, perFeed = 40, nowSec = Math.floor(Date.now()
           }
           return {
             title: cleanFeedText(it.title),
-            link: it.link,
+            link: safeUrl(it.link),
             ts: ts || nowSec,
             src: feed.id,
           };
@@ -1530,7 +1535,7 @@ $("#grid").addEventListener("dblclick", e => { if (gapAt(e)) resetSizes(); });
 /* ======================================================================
    command line
    ====================================================================== */
-function go(url, newTab) { if (newTab) window.open(url, "_blank", "noopener"); else location.href = url; }
+function go(url, newTab) { url = safeUrl(url); if (!url) return; if (newTab) window.open(url, "_blank", "noopener"); else location.href = url; }
 function runCommand(raw) {
   const q = raw.trim().replace(/^[:\/]/, ""); if (!q) return;
   if (q === "r" || q === "refresh") return loadFeeds(true);
