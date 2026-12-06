@@ -343,7 +343,8 @@ const CONFIG = {
     url => "https://corsproxy.net/?url=" + encodeURIComponent(url),
   ],
   // Single-key shortcuts only fire while the links tile is focused.
-  // Avoid h j k l f / : ? and digits (they are global).
+  // Avoid keys that are global: h j k l (and H J K L), digits, space [ ] = / : ?
+  // Other lowercase letters are free, including f m r (those only act in the feed tile).
   links: [
     ["linux", [
       ["a", "archwiki",   "https://wiki.archlinux.org/"],

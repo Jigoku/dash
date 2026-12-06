@@ -51,7 +51,7 @@ With the links tile focused, press a link's letter to open it:
 | sec | `b` bleeping, `c` cve search, `o` osv |
 | web | `g` github, `w` bitwarden, `m` bbc news, `y` youtube |
 
-Letters and links are set in `CONFIG.links`. Avoid `h j k l f r m` and digits there if you want to keep global keys working (`m` and `r` only clash in the feed tile).
+Letters and links are set in `CONFIG.links`. Avoid the global keys there: `h j k l` (and `H J K L`, used for resizing), digits, `Space`, `[ ] = / : ?`. Any other lowercase letter works, including `f m r`, which only act in the feed tile.
 
 ### Other tiles
 
