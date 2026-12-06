@@ -601,7 +601,13 @@ async function loadFeeds(force = false) {
   isFetchingFeeds = false;
   store.set("feeds_fetching_lock", 0);
 
-  if (allItems.length > 0) {
+  // A feed that failed this time keeps its items from the last good fetch (re-read: another tab may have refreshed)
+  const prev = (cleanFeeds(store.get("feeds_cache", null)) || window.FEEDS || {}).items || [];
+  CONFIG.feeds.forEach(f => {
+    if (status[f.id] && !status[f.id].ok) allItems.push(...prev.filter(i => i.src === f.id));
+  });
+
+  if (Object.values(status).some(x => x.ok) && allItems.length > 0) {   // all failed: keep the old cache and its age
     allItems.sort((a, b) => (b.ts || 0) - (a.ts || 0));
     const payload = { updated: nowSec, status, items: allItems };
     window.FEEDS = payload;
