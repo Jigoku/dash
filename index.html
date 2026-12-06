@@ -473,6 +473,18 @@ window.addEventListener("storage", e => {
   }
   if (e.key === "wx_city" && !picking) loadWeather();
   if (e.key === "accent" && e.newValue) { try { applyAccent(JSON.parse(e.newValue)); } catch (_) {} }
+  // Layout state changed in another tab: adopt it, so this tab's next save doesn't undo it
+  if (["hidden", "added", "order", "layout", "sizes"].includes(e.key)) {
+    try { S[e.key] = e.newValue ? JSON.parse(e.newValue) : {}; applyLayout(); } catch (_) {}
+  }
+  // Notes / converter edited in another tab: take the new value unless you're typing here (latest typing wins)
+  if (e.key === "notes") {
+    const ta = TILES.notes && TILES.notes.body.querySelector("textarea");
+    if (ta && document.activeElement !== ta) ta.value = e.newValue ? JSON.parse(e.newValue) : "";
+  }
+  if (e.key === "conv" && e.newValue && !(TILES.convert && TILES.convert.body.contains(document.activeElement))) {
+    try { Object.assign(CV, JSON.parse(e.newValue)); renderConvert(); } catch (_) {}
+  }
 });
 
 /* ======================================================================
@@ -1201,7 +1213,10 @@ function renderNotes() {
   const ta = el("textarea"); ta.value = store.get("notes", ""); ta.spellcheck = false;
   ta.placeholder = "scratchpad · autosaves locally";
   ta.addEventListener("input", () => { store.set("notes", ta.value); t.meta.textContent = "saved " + pad(new Date().getHours()) + ":" + pad(new Date().getMinutes()); });
-  ta.addEventListener("focus", () => setFocus("notes"));
+  ta.addEventListener("focus", () => {   // pick up anything another tab saved while this box was focused
+    const v = store.get("notes", ""); if (v !== ta.value) ta.value = v;
+    setFocus("notes");
+  });
   t.body.append(ta); t.meta.textContent = "plain text";
 }
 
