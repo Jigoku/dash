@@ -269,6 +269,9 @@ textarea {
     <span>1-9</span><span>switch tag</span>
     <span>space</span><span>cycle layout (last = maximise focus)</span>
     <span>[ / ]</span><span>move focused widget to previous / next slot</span>
+    <span>H L / shift+←→</span><span>resize: move focused tile's vertical edge</span>
+    <span>K J / shift+↑↓</span><span>resize: move focused tile's horizontal edge</span>
+    <span>=</span><span>reset sizes (or double-click a gap; drag gaps to resize)</span>
     <span>letter</span><span>links tile focused: open that link</span>
     <span>/ or :</span><span>command line (esc to leave)</span>
     <span>?</span><span>this panel</span>
@@ -278,7 +281,7 @@ textarea {
 <div id="settings"><div class="box">
   <h3>settings</h3>
   <div class="setsec">
-    <div class="dim">Resets layout, tags, hidden/added tiles, accent colour, weather city, converter, read items and cached feeds.</div>
+    <div class="dim">Resets layout, tags, hidden/added tiles, tile sizes, accent colour, weather city, converter, read items and cached feeds.</div>
     <button class="btn" id="reset-ask">reset to defaults</button>
     <div class="confirm" id="reset-confirm">
       <div>This can't be undone. Reset everything?</div>
@@ -427,6 +430,7 @@ const S = {
   hidden: store.get("hidden", {}),     // per-tag list of toggled-off tiles
   added: store.get("added", {}),       // per-tag list of extra tiles switched on from other tags
   order: store.get("order", {}),       // per-tag widget arrangement (tile ids in clockwise slot order)
+  sizes: store.get("sizes", {}),       // resized track sizes, per tag + layout + arrangement of slots
 };
 const TILES = {};      // id -> { node, body, meta }
 const FEED_NAMES = Object.fromEntries(CONFIG.feeds.map(f => [f.id, f.name]));
@@ -1392,8 +1396,8 @@ function applyLayout() {
     grid.style.gridTemplateColumns = "1fr"; grid.style.gridTemplateRows = "1fr"; grid.style.gridTemplateAreas = '"t"';
   } else {
     // preset layout when nothing is toggled off, otherwise an auto layout for what's left
-    const spec = layoutSpec(shown);
-    grid.style.gridTemplateColumns = spec.cols; grid.style.gridTemplateRows = spec.rows;
+    const spec = layoutSpec(shown), tr = trackSizes(spec);
+    grid.style.gridTemplateColumns = tr.cols; grid.style.gridTemplateRows = tr.rows;
     grid.style.gridTemplateAreas = spec.areas.map(r => '"' + r + '"').join(" ");
     const { slots, arr } = arrangement(spec);   // tile arr[j] goes in slot slots[j]
     slots.forEach((slot, j) => { if (TILES[arr[j]]) TILES[arr[j]].node.style.gridArea = slot; });
@@ -1436,6 +1440,93 @@ function moveFocus(dx, dy) {
   if (best) setFocus(best);
 }
 
+/* ---- resizing ----
+   Drag the gap between tiles, or shift+h/l (shift+←/→) to move the focused tile's vertical edge
+   left/right and shift+k/j (shift+↑/↓) to move its horizontal edge up/down. It moves the right
+   (bottom) edge, or the left (top) one when the tile is at the grid's edge.
+   Sizes are kept as fr proportions per tag + layout + slot arrangement; "=" or double-clicking a gap resets them. */
+const RESIZE_MIN = 80, RESIZE_STEP = 0.04;   // smallest track in px; keyboard step as a fraction of the grid
+const sizeKey = spec => S.tag + "|" + currentLayout().name + "|" + spec.areas.join("/");
+const frs = a => a.map(v => "minmax(0, " + v + "fr)").join(" ");
+function trackSizes(spec) {
+  const sz = S.sizes[sizeKey(spec)] || {}, nc = spec.areas[0].trim().split(/\s+/).length, nr = spec.areas.length;
+  return {
+    cols: sz.cols && sz.cols.length === nc ? frs(sz.cols) : spec.cols,
+    rows: sz.rows && sz.rows.length === nr ? frs(sz.rows) : spec.rows,
+  };
+}
+const canResize = () => currentLayout().name !== "max" && shownIds().length > 1;
+const trackProp = axis => axis === "x" ? "gridTemplateColumns" : "gridTemplateRows";
+function trackPx(axis) { return getComputedStyle($("#grid"))[trackProp(axis)].split(/\s+/).map(parseFloat); }
+// Move divider i (between tracks i and i+1) by delta px, starting from the given track sizes.
+function moveDivider(axis, i, delta, px = trackPx(axis), save = true) {
+  const t = [...px], lo = -Math.max(0, t[i] - RESIZE_MIN), hi = Math.max(0, t[i + 1] - RESIZE_MIN);
+  const d = Math.min(hi, Math.max(lo, delta));
+  t[i] += d; t[i + 1] -= d;
+  const fr = t.map(v => +v.toFixed(1));
+  $("#grid").style[trackProp(axis)] = frs(fr);
+  if (save) {
+    const k = sizeKey(layoutSpec(shownIds()));
+    S.sizes[k] = { ...S.sizes[k], [axis === "x" ? "cols" : "rows"]: fr };
+    store.set("sizes", S.sizes);
+  }
+}
+function resizeFocus(axis, dir) {
+  if (!canResize()) return;
+  const spec = layoutSpec(shownIds()), { slots, arr } = arrangement(spec), slot = slots[arr.indexOf(S.focus)];
+  if (!slot) return;
+  const cells = spec.areas.map(r => r.trim().split(/\s+/)), idx = [];
+  cells.forEach((r, y) => r.forEach((n, x) => { if (n === slot) idx.push(axis === "x" ? x : y); }));
+  const n = axis === "x" ? cells[0].length : cells.length, a = Math.min(...idx), b = Math.max(...idx);
+  const i = b < n - 1 ? b : a - 1;   // far edge if there is a neighbour there, else near edge
+  if (i < 0) return;                  // tile spans the whole axis
+  const r = $("#grid").getBoundingClientRect();
+  moveDivider(axis, i, dir * RESIZE_STEP * (axis === "x" ? r.width : r.height));
+}
+function resetSizes() {
+  if (!canResize()) return;
+  delete S.sizes[sizeKey(layoutSpec(shownIds()))]; store.set("sizes", S.sizes);
+  applyLayout();
+}
+// Which gap (if any) the pointer is over: { axis, i } for the divider between tracks i and i+1.
+function gapAt(e) {
+  const g = $("#grid");
+  if (e.target !== g || !canResize()) return null;
+  const r = g.getBoundingClientRect(), cs = getComputedStyle(g);
+  for (const [axis, pos, gap] of [["x", e.clientX - r.left, parseFloat(cs.columnGap)], ["y", e.clientY - r.top, parseFloat(cs.rowGap)]]) {
+    const t = trackPx(axis);
+    let p = 0;
+    for (let i = 0; i < t.length - 1; i++) {
+      p += t[i];
+      if (pos >= p - 1 && pos <= p + gap + 1) return { axis, i };
+      p += gap;
+    }
+  }
+  return null;
+}
+let drag = null;
+$("#grid").addEventListener("mousemove", e => {
+  if (drag) return;
+  const h = gapAt(e);
+  $("#grid").style.cursor = h ? (h.axis === "x" ? "col-resize" : "row-resize") : "";
+});
+$("#grid").addEventListener("mousedown", e => {
+  const h = gapAt(e); if (!h || e.button !== 0) return;
+  e.preventDefault();
+  drag = { ...h, start: h.axis === "x" ? e.clientX : e.clientY, px: trackPx(h.axis) };
+  document.body.style.cursor = h.axis === "x" ? "col-resize" : "row-resize";
+  document.body.style.userSelect = "none";
+});
+document.addEventListener("mousemove", e => {
+  if (drag) moveDivider(drag.axis, drag.i, (drag.axis === "x" ? e.clientX : e.clientY) - drag.start, drag.px, false);
+});
+document.addEventListener("mouseup", e => {
+  if (!drag) return;
+  moveDivider(drag.axis, drag.i, (drag.axis === "x" ? e.clientX : e.clientY) - drag.start, drag.px, true);
+  drag = null; document.body.style.cursor = ""; document.body.style.userSelect = "";
+});
+$("#grid").addEventListener("dblclick", e => { if (gapAt(e)) resetSizes(); });
+
 /* ======================================================================
    command line
    ====================================================================== */
@@ -1463,6 +1554,10 @@ document.addEventListener("keydown", e => {
   if (/^[1-9]$/.test(k)) return setTag(+k - 1);
   if (k === "[" || k === "]") { e.preventDefault(); return moveWidget(k === "]" ? 1 : -1); }
   if (k === " ") { e.preventDefault(); return cycleLayout(); }
+  if (k === "=") return resetSizes();
+  const rz = e.shiftKey && { H: ["x", -1], ArrowLeft: ["x", -1], L: ["x", 1], ArrowRight: ["x", 1],
+    K: ["y", -1], ArrowUp: ["y", -1], J: ["y", 1], ArrowDown: ["y", 1] }[k];
+  if (rz) { e.preventDefault(); return resizeFocus(...rz); }
   const dir = { h: [-1, 0], ArrowLeft: [-1, 0], l: [1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[k];
   if (dir) { e.preventDefault(); return moveFocus(...dir); }
 
@@ -1501,7 +1596,7 @@ $("#cmdin").addEventListener("keydown", e => { if (e.key === "Enter") { runComma
 $("#help").addEventListener("click", () => $("#help").classList.remove("on"));
 
 /* ---- settings dialog ---- */
-const RESET_KEYS = ["tag", "layout", "focus", "hidden", "added", "order", "accent", "conv", "wx_city", "read", "feeds_cache", "feeds_fetching_lock", "sw_cache", "cve_cache"];
+const RESET_KEYS = ["tag", "layout", "focus", "hidden", "added", "order", "sizes", "accent", "conv", "wx_city", "read", "feeds_cache", "feeds_fetching_lock", "sw_cache", "cve_cache"];
 function openSettings() { $("#reset-confirm").classList.remove("on"); $("#settings").classList.add("on"); }
 function closeSettings() { $("#settings").classList.remove("on"); }
 $("#cog").addEventListener("click", openSettings);

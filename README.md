@@ -24,6 +24,9 @@ Keys are ignored while typing in a text box. `Esc` leaves the box.
 | `1`-`9` | Switch tag (workspace) |
 | `Space` | Cycle layout for the current tag (last layout, `max`, shows only the focused tile) |
 | `]` / `[` | Move the focused widget to the next / previous slot (swaps with its neighbour in the list) |
+| `H` / `L` (`Shift`+`←` / `→`) | Resize: move the focused tile's vertical edge left / right |
+| `K` / `J` (`Shift`+`↑` / `↓`) | Resize: move the focused tile's horizontal edge up / down |
+| `=` | Reset tile sizes for the current layout |
 | `/` or `:` | Focus the command bar |
 | `?` | Toggle the help panel |
 | `Esc` | Close help / leave a text box |
@@ -83,11 +86,18 @@ The widgets on a tag form a list, with the layout's slots ordered clockwise from
 - The arrangement is remembered per tag, and kept when you change layout. Hiding a widget drops it out of the list and showing it again puts it last.
 - In the `max` layout, where only one widget is visible, the same keys step focus through the widgets one at a time.
 
+## Resizing tiles
+
+Drag the gap between two tiles to resize them (the cursor changes over a gap). From the keyboard, `Shift`+`h`/`l` (or `Shift`+`←`/`→`) moves the focused tile's vertical edge left / right and `Shift`+`k`/`j` (or `Shift`+`↑`/`↓`) moves its horizontal edge up / down, by 4% of the grid each press. The edge that moves is the right (bottom) one, or the left (top) one when the tile already touches the right (bottom) of the grid. No tile shrinks below 80px.
+
+- Sizes are saved as proportions, so they follow the browser window, and are remembered per tag, layout and arrangement: moving widgets with `[` / `]`, or hiding / adding one, gives a fresh set of sizes, and going back restores the old one.
+- `=` or double-clicking a gap resets the sizes for what's on screen. The `max` layout can't be resized.
+
 ## Settings
 
 The `⚙` button in the bottom right, next to the accent swatches, opens a dialog over a dimmed page. Close it with `Esc` or by clicking the dimmed area; shortcuts are ignored while it's open.
 
-- **Reset to defaults** asks for confirmation, then clears layout, tag, hidden and added tiles, accent colour, weather city, converter settings, read items and cached feeds, and reloads. Notes are kept unless you tick "also delete notes".
+- **Reset to defaults** asks for confirmation, then clears layout, tag, hidden and added tiles, tile sizes, accent colour, weather city, converter settings, read items and cached feeds, and reloads. Notes are kept unless you tick "also delete notes".
 - **About** shows the author, a link to https://github.com/Jigoku/dash, and the CC0 1.0 badge (loaded from Wikimedia, so it needs a network connection to display).
 
 ## CVE widget
@@ -144,5 +154,6 @@ Stored in the browser's localStorage, so it survives new tabs and restarts:
 | `hidden` | Tiles toggled off, per tag |
 | `added` | Extra tiles switched on from other tags, per tag |
 | `order` | Widget arrangement (list of tiles), per tag |
+| `sizes` | Resized column / row sizes, per tag, layout and arrangement |
 
 Clearing site data resets all of this.
