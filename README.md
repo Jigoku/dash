@@ -93,6 +93,7 @@ Drag the gap between two tiles to resize them (the cursor changes over a gap). F
 
 - Sizes are saved as proportions, so they follow the browser window, and are remembered per tag, layout and arrangement: moving widgets with `[` / `]`, or hiding / adding one, gives a fresh set of sizes, and going back restores the old one.
 - `=` or double-clicking a gap resets the sizes for what's on screen. The `max` layout can't be resized.
+- The 60 most recently resized arrangements are kept; sizes for tags or layouts removed from `CONFIG` are forgotten.
 
 ## Settings
 

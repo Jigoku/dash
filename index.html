@@ -1505,7 +1505,7 @@ function moveFocus(dx, dy) {
    left/right and shift+k/j (shift+↑/↓) to move its horizontal edge up/down. It moves the right
    (bottom) edge, or the left (top) one when the tile is at the grid's edge.
    Sizes are kept as fr proportions per tag + layout + slot arrangement; "=" or double-clicking a gap resets them. */
-const RESIZE_MIN = 80, RESIZE_STEP = 0.04;   // smallest track in px; keyboard step as a fraction of the grid
+const RESIZE_MIN = 80, RESIZE_STEP = 0.04, SIZES_MAX = 60;   // ... and how many resized arrangements to remember   // smallest track in px; keyboard step as a fraction of the grid
 const sizeKey = spec => S.tag + "|" + currentLayout().name + "|" + spec.areas.join("/");
 const frs = a => a.map(v => "minmax(0, " + v + "fr)").join(" ");
 function trackSizes(spec) {
@@ -1526,8 +1526,10 @@ function moveDivider(axis, i, delta, px = trackPx(axis), save = true) {
   const fr = t.map(v => +v.toFixed(1));
   $("#grid").style[trackProp(axis)] = frs(fr);
   if (save) {
-    const k = sizeKey(layoutSpec(shownIds()));
-    S.sizes[k] = { ...S.sizes[k], [axis === "x" ? "cols" : "rows"]: fr };
+    const k = sizeKey(layoutSpec(shownIds())), v = { ...S.sizes[k], [axis === "x" ? "cols" : "rows"]: fr };
+    delete S.sizes[k]; S.sizes[k] = v;   // re-insert: keys stay in least-recently-resized order
+    const keys = Object.keys(S.sizes);
+    keys.slice(0, Math.max(0, keys.length - SIZES_MAX)).forEach(x => delete S.sizes[x]);
     store.set("sizes", S.sizes);
   }
 }
@@ -1689,6 +1691,11 @@ Object.assign(RENDER, { feed: renderFeed, space: renderSpace, cve: renderCve });
 buildPills(); buildSwatches(); applyAccent(store.get("accent", CONFIG.accents[0][1]));
 renderLinks(); renderCal(); renderNotes(); renderConvert();
 if (S.tag >= CONFIG.tags.length) S.tag = 0;
+// forget sizes saved for tags or layouts that are no longer in CONFIG
+Object.keys(S.sizes).forEach(k => {
+  const [t, name] = k.split("|"), tag = CONFIG.tags[+t];
+  if (!tag || !tag.layouts.some(l => l.name === name)) delete S.sizes[k];
+});
 if (!TILES[S.focus]) S.focus = "feed";
 applyLayout();
 loadWeather();
