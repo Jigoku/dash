@@ -180,9 +180,10 @@ body.dragging, body.dragging * { cursor: grabbing !important; user-select: none;
 /* cve */
 .cvebody { display: grid; grid-template-rows: minmax(0, 1fr) auto; overflow: hidden; padding: 0; }   /* no outer padding: each column scrolls edge to edge, like the feed */
 .cve { display: grid; grid-template-columns: 1fr 1fr; gap: 0; min-height: 0; }
-.cve-col { min-height: 0; min-width: 0; overflow: auto; padding: 0 8px 6px 10px; }
+.cve-col { display: flex; flex-direction: column; min-height: 0; min-width: 0; padding-left: 10px; }
+.cve-list { flex: 1; min-height: 0; overflow: auto; padding: 0 8px 6px 0; }   /* only the list scrolls; the header stays put above it */
 .cve-col:first-child { border-right: 1px solid var(--border); }
-.cve-h { display: flex; justify-content: space-between; gap: 8px; position: sticky; top: 0; z-index: 1; padding: 6px 0 4px; margin-bottom: 4px; background: var(--glass-hi); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); }
+.cve-h { display: flex; justify-content: space-between; gap: 8px; margin: 6px 8px 4px 0; padding: 4px 8px; background: var(--tint); border-radius: 3px; }   /* a grey box like the space weather scales */
 .cve-it { display: block; padding: 2px 4px; border-radius: 3px; }
 .cve-it:hover { background: var(--tint); }
 .cve-top { display: flex; gap: 8px; align-items: baseline; }
@@ -1547,16 +1548,16 @@ function renderCve() {
   const t = TILES.cve; t.body.textContent = ""; t.body.classList.add("cvebody");
   const wrap = el("div", "cve");
   [["kev", "CISA KEV", "known exploited"], ["nvd", "NVD", "last " + CONFIG.cve.nvdHours + "h"]].forEach(([k, title, sub]) => {
-    const col = el("div", "cve-col"), head = el("div", "cve-h"), d = cveData[k];
+    const box = el("div", "cve-col"), head = el("div", "cve-h"), col = el("div", "cve-list"), d = cveData[k];
     head.append(el("span", "acc", title), el("span", "dim", sub));
-    col.append(head);
+    box.append(head, col);
     if (!d) col.append(el("div", cveErr[k] ? "alert" : "dim", cveErr[k] ? "unavailable (blocked or offline)" : cveLoading ? "loading…" : "no data"));
     else {
       if (cveErr[k]) col.append(el("div", "alert", "refresh failed, showing last data"));
       if (!d.items.length) col.append(el("div", "dim", "nothing published in this window"));
       d.items.forEach(it => col.append(cveItem(k, it)));
     }
-    wrap.append(col);
+    wrap.append(box);
   });
   const ts = [cveData.kev, cveData.nvd].filter(Boolean).map(x => x.t);
   t.meta.textContent = ts.length ? "updated " + agoLong(Math.max(...ts) / 1000) + (cveLoading ? " · updating…" : "") : (cveLoading ? "loading…" : "cisa kev + nvd");
@@ -2196,7 +2197,7 @@ document.addEventListener("keydown", e => {
     }
   } else if (k === "j" || k === "k") {
     e.preventDefault();
-    const b = TILES[S.focus].body, cols = b.querySelectorAll(".cve-col");   // cve tile scrolls its two columns
+    const b = TILES[S.focus].body, cols = b.querySelectorAll(".cve-list");   // cve tile scrolls its two columns
     (cols.length ? [...cols] : [b]).forEach(x => x.scrollBy(0, k === "j" ? 60 : -60)); return;
   }
 
