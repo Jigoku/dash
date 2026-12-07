@@ -107,8 +107,7 @@ Drag the gap between two tiles to resize them (the cursor changes over a gap). F
 
 The `⚙` button in the bottom right, next to the accent swatches, opens a dialog over a dimmed page. Close it with `Esc` or by clicking the dimmed area; shortcuts are ignored while it's open.
 
-- **Reset to defaults** asks for confirmation, then clears layout, tag, hidden and added tiles, tile sizes, accent colour, weather city, converter settings, read items, cached feeds and the wallpaper, and reloads. Notes are kept unless you tick "also delete notes".
-- **Wallpaper** shows the current image (with a link to its wallhaven page), a **new wallpaper** button, and **turn off / turn on**.
+- **Reset to defaults** asks for confirmation, then clears layout, tag, hidden and added tiles, tile sizes, accent colour, weather city, converter settings, read items and cached feeds, and reloads. Notes are kept unless you tick "also delete notes".
 - **About** shows the author, a link to https://github.com/Jigoku/dash, and the CC0 1.0 badge (loaded from Wikimedia, so it needs a network connection to display).
 
 ## CVE widget
@@ -174,20 +173,6 @@ The icons in the middle of the top bar work like taskbar buttons, one per tile, 
 - In the `max` layout, or a layout that only shows some tiles (like feeds > `wide`), clicking an icon brings that tile into view instead of toggling.
 - Icons are set in `CONFIG.icons`.
 
-## Wallpaper
-
-The background is a random wallpaper from [wallhaven.cc](https://wallhaven.cc), blurred and dimmed, and the bars and tiles are dark and see-through over it. Chips, inputs and selected rows use a light tint rather than a solid colour, so they read on any image. Set it up in `CONFIG.wallpaper`:
-
-- `q`: search terms (default `"space"`; `""` for anything), such as `"nature"` or `"#minimalism"`. Changing the search (or categories, size, ratios) drops the images queued from the old one.
-- `categories`: general / anime / people as 1/0 flags (default `"100"`, general only). Only SFW images are used.
-- `atleast`, `ratios`: minimum resolution and aspect (default `1920x1080`, `landscape`).
-- `everyMin`: pick a new one after this many minutes (default 60; `0` changes it only when you ask, in settings).
-- `dim`: how much the theme background darkens it, 0 to 1 (default 0.35).
-- `blur`: how much it's blurred, in px (default 10; `0` for a sharp image).
-- `on: false` turns it off for good; the settings button turns it off in this browser only.
-
-One search returns 24 random images, which are queued and used one at a time, so the API is called rarely. The wallhaven API sends no CORS headers, so the search goes through `CONFIG.corsProxies`; the image itself loads straight from wallhaven and fades in once it has fully loaded. With no network (or it turned off) you get the plain theme background, and the glass still works.
-
 ## Accent colour
 
 The two rows of small coloured tiles in the bottom right, in their own box beside the command bar, set the accent colour. Click one to switch; the active tile is outlined. Hover for its name. Colours are listed in `CONFIG.accents` (5 per row), and the first one is the default.
@@ -213,6 +198,5 @@ Stored in the browser's localStorage, so it survives new tabs and restarts:
 | `added` | Extra tiles switched on from other tags, per tag |
 | `order` | Widget arrangement (list of tiles), per tag |
 | `sizes` | Resized column / row sizes, per tag, layout and arrangement |
-| `wall`, `wall_queue`, `wall_off`, `wall_search` | Current wallpaper, the next ones from the last search, whether it's turned off, and which search they came from |
 
 Clearing site data resets all of this.
