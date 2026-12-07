@@ -22,8 +22,9 @@ Keys are ignored while typing in a text box. `Esc` leaves the box.
 |---|---|
 | `h` `j` `k` `l` / arrows | Move focus between tiles (`j`/`k` scroll or select, see below) |
 | `1`-`9` | Switch tag (workspace) |
-| `Space` | Cycle layout for the current tag (last layout, `max`, shows only the focused tile) |
+| `Space` | Cycle layout for the current tag (the last two are `stack`, the focused tile big with the others as title bars, and `max`, only the focused tile) |
 | `]` / `[` | Move the focused widget to the next / previous slot (swaps with its neighbour in the list) |
+| drag a title bar | Drop on another tile to swap the two (`Esc` cancels) |
 | `H` / `L` (`Shift`+`←` / `→`) | Resize: move the focused tile's vertical edge left / right |
 | `K` / `J` (`Shift`+`↑` / `↓`) | Resize: move the focused tile's horizontal edge up / down |
 | `=` | Reset tile sizes for the current layout |
@@ -68,7 +69,7 @@ Press `/` or `:`, type, then `Enter`.
 
 ## Weather city
 
-Click the city name (or "set city") in the weather tile header, type a city, press `Enter`, and pick a result. `Esc` or "cancel" closes the picker without changing anything.
+Click the city name (or "set city") in the weather tile header, or the weather pill in the top bar, type a city, press `Enter`, and pick a result. The top-bar pill works from any tag: it switches to a tag with the weather tile (or shows the tile) and opens the picker there. `Esc` or "cancel" closes the picker without changing anything.
 
 ## Layouts
 
@@ -78,21 +79,28 @@ Click the city name (or "set city") in the weather tile header, type a city, pre
 - **fair**: an even grid, as square as possible.
 - **spiral**: a fibonacci spiral. The master takes the left half, the next widget the top of the right half, then right, bottom, and so on, turning clockwise inwards.
 
-The last layout, `max`, shows only the focused widget. Other tags have their own hand-tuned layouts; those apply as written while the tag shows exactly its own widgets, and fall back to a generated `tile` (or `fair` / `spiral` by layout name) otherwise. In `CONFIG.tags`, a layout can be written as just `{ name: "...", kind: "tile" | "fair" | "spiral" }`.
+Every tag ends with two layouts built around the focused widget:
+
+- **stack**: the focused widget fills the left, about three quarters of the width and the full height. The tag's other widgets are just their title bars, stacked top to bottom on the right. Click a bar (or press `h`/`j`/`k`/`l`, `[`/`]`) to bring that widget to the left; the one it replaces drops back into the bars. Collapsed widgets don't redraw until they're opened.
+- **max**: only the focused widget.
+
+Other tags have their own hand-tuned layouts; those apply as written while the tag shows exactly its own widgets, and fall back to a generated `tile` (or `fair` / `spiral` by layout name) otherwise. In `CONFIG.tags`, a layout can be written as just `{ name: "...", kind: "tile" | "fair" | "spiral" }`.
 
 ## Moving widgets
 
 The widgets on a tag form a list, with the layout's slots ordered clockwise from the left edge. Press `]` to push the focused widget forward, swapping places with the next widget in the list, and `[` to push it back, swapping with the previous one. The `◂` / `▸` buttons in the top bar (next to the layout button) do the same. The widget keeps focus as it moves, so repeated presses walk it through every slot, including the big one. At either end of the list it wraps round.
 
+With the mouse, drag a tile by its title bar and drop it on another tile: the two swap places. While dragging, the tile you picked up fades, the drop target gets a dashed outline, and a label follows the pointer. `Esc` cancels. A plain click on a title bar just focuses the tile, and buttons in it (like the weather city) work as before. Dragging is off in the `stack` and `max` layouts.
+
 - The arrangement is remembered per tag, and kept when you change layout. Hiding a widget drops it out of the list and showing it again puts it last.
-- In the `max` layout, where only one widget is visible, the same keys step focus through the widgets one at a time.
+- In the `max` and `stack` layouts, where one widget is big, the same keys step focus through the widgets one at a time (in `stack`, `h`/`j`/`k`/`l` do too).
 
 ## Resizing tiles
 
 Drag the gap between two tiles to resize them (the cursor changes over a gap). From the keyboard, `Shift`+`h`/`l` (or `Shift`+`←`/`→`) moves the focused tile's vertical edge left / right and `Shift`+`k`/`j` (or `Shift`+`↑`/`↓`) moves its horizontal edge up / down, by 4% of the grid each press. The edge that moves is the right (bottom) one, or the left (top) one when the tile already touches the right (bottom) of the grid. No tile shrinks below 80px.
 
 - Sizes are saved as proportions, so they follow the browser window, and are remembered per tag, layout and arrangement: moving widgets with `[` / `]`, or hiding / adding one, gives a fresh set of sizes, and going back restores the old one.
-- `=` or double-clicking a gap resets the sizes for what's on screen. The `max` layout can't be resized.
+- `=` or double-clicking a gap resets the sizes for what's on screen. The `stack` and `max` layouts can't be resized.
 - The 60 most recently resized arrangements are kept; sizes for tags or layouts removed from `CONFIG` are forgotten.
 
 ## Settings
