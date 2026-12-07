@@ -113,11 +113,42 @@ Each row links to the NVD page for that CVE. `j` / `k` scroll both columns while
 
 This product uses data from the NVD API but is not endorsed or certified by the NVD (shown in the tile, as NVD asks).
 
+## Exposure
+
+The `exposure` tile (`◎`) on the `sec` tag (under the feed) shows what the internet can see of your connection. It looks up your public IPv4 and IPv6 addresses (api.ipify.org) and checks each in Shodan InternetDB (internetdb.shodan.io, free, no key):
+
+- **ports** Shodan found open, or "none seen ✓". A port that wasn't open at the previous check is boxed and marked "new since last check", and the header turns the alert colour.
+- **cves** Shodan associates with the services it saw (linked to NVD), plus reverse-DNS names, tags (such as `self-signed`) and detected software.
+- A note when your address has changed in the last day.
+
+Shodan's data comes from its own scans and can be days or weeks old, so treat it as "what a scanner saw", not a live port scan. The address is re-checked every `CONFIG.exposure.ipMin` minutes (default 30) and the scan data every `cacheMin` (default 6 hours). Addresses are blurred until you hover them (`blurIp`), which helps when sharing your screen; click one to copy it. Only your own addresses are sent, to services that see them anyway when you connect.
+
 ## Space weather
 
 The `space` tile (`✦`) shows live data from NOAA's Space Weather Prediction Center (https://www.spaceweather.gov/): the NOAA R/S/G scales now with the 24 hour maximum, the planetary Kp index with a 48 hour sparkline, solar wind speed and density, the interplanetary magnetic field Bz, the current GOES X-ray flare class, and the 3 day geomagnetic (G) forecast. Values turn the alert colour for Kp 5 or more, Bz at or below -10 nT, M-class flares or stronger, and scale 3 or more.
 
 Data comes from `services.swpc.noaa.gov` and is cached in localStorage for `CONFIG.space.cacheMin` minutes (default 10). If a part fails to load, the last good value is kept; if everything fails, the tile is marked stale. It lives on the `tools` tag and can be opened on any tag from the top-bar `✦` icon.
+
+## ISS tracker
+
+The `iss` tile (`⌖`) on the `space` tag (key `7`) shows where the International Space Station is, from api.wheretheiss.at (no key), every `CONFIG.iss.everySec` seconds (default 5) while the tile is on screen and the tab is visible:
+
+- A dotted world map (land from Natural Earth, built into the page) lit where it's day and dimmed where it's night, worked out from the sun's position.
+- The station, gliding between fixes, with its ground track: solid for the last 50 minutes, dashed for the next 45 (refreshed every 10 minutes).
+- A ring showing everywhere the station is above the horizon, and a cross at your weather city.
+- Latitude and longitude, the country it's over (or open sea), altitude and speed, whether it's in sunlight or Earth's shadow, and its distance from your city ("above your horizon" when you're inside the ring).
+
+The last position is cached, so the map appears straight away; if the API can't be reached, the dot greys out and the header shows the age of the last fix.
+
+## Sky
+
+The `sky` tile (`◐`) on the `space` tag works out the sun and moon for your weather city in the page, with no network requests (low-precision formulas from aa.quae.nl, good to about a minute):
+
+- A chart of the day: the sun's path (solid) and moon's path (dashed) against the horizon, with dots for where they are now, and a bar coloured by the light: night, astronomical, nautical and civil twilight, golden hour, and day.
+- Sunrise and sunset with the day length and how it changed since yesterday, solar noon and how high the sun gets, golden hours, dawn and dusk twilight times, and moonrise, moonset and phase.
+- The header counts down to the next event (for example "sunset in 1h 12m").
+
+Times are in the city's own time zone (taken from the weather forecast). Polar day and night are handled ("sun up all day", "sun doesn't rise today"). It redraws every minute.
 
 ## Unit converter
 
@@ -150,6 +181,8 @@ Stored in the browser's localStorage, so it survives new tabs and restarts:
 | `conv` | Converter category, value and chosen units |
 | `sw_cache` | Cached space weather data |
 | `cve_cache` | Cached CISA KEV and NVD rows |
+| `iss_cache` | Last ISS position, ground track and country |
+| `expo_cache` | Your public addresses and their InternetDB results |
 | `feeds_cache` | Cached feed items (refetched after `feedCacheMin`, default 30 min) |
 | `read` | Read feed items (last 1500) |
 | `tag`, `layout`, `focus` | Current tag, per-tag layout, focused tile |

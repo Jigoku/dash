@@ -53,7 +53,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   padding: 4px 6px; min-height: 34px;
 }
 #taglist, #tasklist, #pills { display: flex; gap: 4px; align-items: center; }
-#tasklist { justify-content: center; min-width: 0; overflow: hidden; }
+#tasklist { justify-content: safe center; min-width: 0; overflow: hidden; }
 .tag { min-width: 24px; padding: 1px 7px; border-radius: 3px; color: var(--dim); text-align: center; }
 .tag.has { color: var(--text); }
 .tag.on { background: var(--accent); color: var(--bg); font-weight: 700; }
@@ -66,7 +66,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 }
 .task .ti { font-size: 15px; }
 .task:hover { opacity: 1; }
-@media (max-width: 1300px) { .task .tn { display: none; } }   /* icons only when the bar gets tight */
+@media (max-width: 1700px) { .task .tn { display: none; } }   /* icons only when the bar gets tight */
 .task.on {
   color: var(--accent); opacity: 1;
   background: color-mix(in srgb, var(--accent) 18%, transparent);
@@ -141,7 +141,7 @@ button.pill:hover { outline: 1px solid var(--border); }
 .wx-day { padding: 4px 2px; background: var(--raised); border-radius: 3px; }
 .wx-day .g { font-size: 16px; color: var(--accent); }
 .kv { display: grid; grid-template-columns: auto 1fr; gap: 0 12px; margin-top: 8px; }
-.kv span:nth-child(odd) { color: var(--dim); }
+.kv > span:nth-child(odd) { color: var(--dim); }
 .citybtn { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--dim); }
 .citybtn:hover { text-decoration-color: var(--accent); }
 #cityin {
@@ -183,6 +183,41 @@ button.pill:hover { outline: 1px solid var(--border); }
 .sw-spark { color: var(--accent); letter-spacing: 1px; }
 .sw-src { margin-top: 10px; }
 .sw-src a { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--dim); }
+
+/* sky */
+:root { --sky-night: #0d1117; --sky-astro: #141c29; --sky-naut: #1d2a40; --sky-civil: #31476a; --sky-gold: #c9913a; --sky-day: #5b8dbd; }
+.skybody { display: flex; flex-direction: column; gap: 6px; }
+.sky-chart { position: relative; }
+.sky-plot { position: relative; height: 96px; }
+.sky-plot svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.sky-chart .p-hz { stroke: var(--border); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.sky-chart .p-sun { fill: none; stroke: var(--accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.sky-chart .p-moon { fill: none; stroke: var(--dim); stroke-width: 1; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
+.sky-bar { height: 8px; border-radius: 2px; margin-top: 3px; }
+.sky-now { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--text); opacity: .35; }
+.sky-dot { position: absolute; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 10px var(--accent); }
+.sky-dot.moon { width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px; background: var(--text); box-shadow: none; opacity: .7; }
+.sky-hours { display: flex; justify-content: space-between; color: var(--dim); font-size: 11px; margin-top: 1px; }
+.skybody .kv { margin-top: 2px; }
+
+/* iss */
+.issbody { display: flex; flex-direction: column; gap: 6px; overflow: hidden; }
+.iss-map { position: relative; flex: 1; min-height: 110px; }
+.iss-map canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.iss-dot { position: absolute; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; background: var(--accent); transition: left 5s linear, top 5s linear; }
+.iss-dot::after { content: ""; position: absolute; inset: -5px; border: 1px solid var(--accent); border-radius: 50%; animation: iss-ping 2.4s ease-out infinite; }
+.iss-dot.stale { background: var(--dim); } .iss-dot.stale::after { display: none; }
+@keyframes iss-ping { from { transform: scale(.5); opacity: .9; } to { transform: scale(2.4); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .iss-dot { transition: none; } .iss-dot::after { animation: none; opacity: .5; } }
+.issbody .kv { margin-top: 0; flex: none; }
+
+/* exposure */
+.ex-ip { cursor: pointer; }
+.ex-ip.blur { filter: blur(5px); transition: filter .15s; } .ex-ip.blur:hover { filter: none; }
+.ex-ok { color: var(--ok); }
+.ex-new { color: var(--alert); outline: 1px solid var(--alert); border-radius: 3px; padding: 0 3px; }
+.exbody .linkcat + .linkcat { margin-top: 10px; }
+.exbody a { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--dim); }
 
 /* convert */
 .cv { display: flex; flex-direction: column; gap: 8px; }
@@ -310,8 +345,12 @@ const CONFIG = {
   weather: { tz: "auto", cacheMin: 30 },
   clockSeconds: false,
   // Icons for each tile: used in the top-bar toggles and tile headers.
-  icons: { feed: "☰", weather: "☁", links: "↗", cal: "▦", notes: "✎", convert: "⇄", space: "✦", cve: "⚠\uFE0E" },
+  icons: { feed: "☰", weather: "☁", links: "↗", cal: "▦", notes: "✎", convert: "⇄", space: "✦", cve: "⚠\uFE0E", iss: "⌖", sky: "◐", exposure: "◎" },
   space: { cacheMin: 10 },   // NOAA SWPC data, cached in localStorage
+  iss: { everySec: 5 },      // ISS position refresh while its tile is on screen (wheretheiss.at allows ~1 request/s)
+  // Public IP lookup (ipify) + Shodan InternetDB: re-check the IP every ipMin, the scan data every cacheMin.
+  // blurIp hides the addresses until you hover them (handy when sharing your screen).
+  exposure: { ipMin: 30, cacheMin: 360, blurIp: true },
   cve: { cacheMin: 30, keep: 40, nvdHours: 24 },   // CISA KEV + NVD: refresh interval, rows kept per column, NVD look-back window
   // Accent swatches shown in the top bar (5 per row, two rows). First is the default.
   accents: [
@@ -395,9 +434,13 @@ const CONFIG = {
       { name: "tile", cols: "1fr 1.2fr 1fr", rows: "1fr", areas: ["convert space notes"] },
       { name: "max" },
     ]},
-    { name: "sec", tiles: ["cve", "feed"], layouts: [
-      { name: "tile", cols: "1.5fr 1fr", rows: "1fr", areas: ["cve feed"] },
+    { name: "sec", tiles: ["cve", "feed", "exposure"], layouts: [
+      { name: "tile", cols: "1.5fr 1fr", rows: "1.5fr 1fr", areas: ["cve feed", "cve exposure"] },
       { name: "wide", cols: "1fr", rows: "1fr", areas: ["cve"], only: ["cve"] },
+      { name: "max" },
+    ]},
+    { name: "space", tiles: ["iss", "sky", "space"], layouts: [
+      { name: "tile", cols: "1.7fr 1fr", rows: "1fr 1fr", areas: ["iss sky", "iss space"] },
       { name: "max" },
     ]},
   ],
@@ -801,6 +844,7 @@ function moonPhase(date = new Date()) {
 
 function renderWeather() {
   if (picking) return;
+  renderSky();   // same city (and the forecast carries its UTC offset)
   const t = TILES.weather, d = weatherData, pill = $("#pill-wx"), city = getCity();
   t.body.textContent = "";
   if (!city) {
@@ -1005,6 +1049,383 @@ function renderSpace() {
   a.href = "https://www.spaceweather.gov/"; a.target = "_blank"; a.rel = "noopener";
   src.append("source: ", a);
   t.body.append(sc, kv, src);
+}
+
+/* ---- sky: sun & moon for the weather city, computed locally ----
+   Low-precision positions from Astronomy Answers (aa.quae.nl), good to about a minute for rise and set.
+   Events are found by sampling the day's altitude every 2 minutes, which also copes with polar day and night. */
+const RAD = Math.PI / 180, DAY_MS = 86400000, OBL = 23.4397 * RAD;
+const astroDays = ms => ms / DAY_MS - 10957.5;   // days since J2000.0 (2000-01-01 12:00 UTC)
+const raOf = (l, b) => Math.atan2(Math.sin(l) * Math.cos(OBL) - Math.tan(b) * Math.sin(OBL), Math.cos(l));
+const decOf = (l, b) => Math.asin(Math.sin(b) * Math.cos(OBL) + Math.cos(b) * Math.sin(OBL) * Math.sin(l));
+const sidereal = (d, lon) => RAD * (280.16 + 360.9856235 * d + lon);
+function sunEq(d) {
+  const M = RAD * (357.5291 + 0.98560028 * d);
+  const L = M + RAD * (1.9148 * Math.sin(M) + 0.02 * Math.sin(2 * M) + 0.0003 * Math.sin(3 * M)) + RAD * 102.9372 + Math.PI;
+  return { ra: raOf(L, 0), dec: decOf(L, 0) };
+}
+function moonEq(d) {
+  const L = RAD * (218.316 + 13.176396 * d), M = RAD * (134.963 + 13.064993 * d), F = RAD * (93.272 + 13.229350 * d);
+  const l = L + RAD * 6.289 * Math.sin(M), b = RAD * 5.128 * Math.sin(F);
+  return { ra: raOf(l, b), dec: decOf(l, b) };
+}
+// altitude and compass azimuth (degrees; azimuth 0 = north) of a body seen from lat/lon
+function altAz(eq, d, lat, lon) {
+  const phi = RAD * lat, H = sidereal(d, lon) - eq.ra;
+  const alt = Math.asin(Math.sin(phi) * Math.sin(eq.dec) + Math.cos(phi) * Math.cos(eq.dec) * Math.cos(H));
+  const az = Math.atan2(Math.sin(H), Math.cos(H) * Math.sin(phi) - Math.tan(eq.dec) * Math.cos(phi));
+  return { alt: alt / RAD, az: (az / RAD + 180) % 360 };
+}
+const sunAltAz = (ms, lat, lon) => { const d = astroDays(ms); return altAz(sunEq(d), d, lat, lon); };
+const moonAltAz = (ms, lat, lon) => { const d = astroDays(ms); return altAz(moonEq(d), d, lat, lon); };
+// the point on Earth with the sun straight overhead (for the ISS map's day and night)
+function subsolar(ms) {
+  const d = astroDays(ms), eq = sunEq(d), lon = ((eq.ra - sidereal(d, 0)) / RAD) % 360;
+  return { lat: eq.dec / RAD, lon: (lon + 540) % 360 - 180 };
+}
+
+const SKY_STEP = 2 * 60000;
+const SUN_EVENTS = {   // altitude crossed: [name rising, name setting]
+  "-18": ["astro dawn", "astro dusk"], "-12": ["nautical dawn", "nautical dusk"], "-6": ["civil dawn", "civil dusk"],
+  "-0.833": ["sunrise", "sunset"], "6": ["golden hour ends", "golden hour"],
+};
+const SUN_LEVELS = Object.keys(SUN_EVENTS).map(Number), MOON_LEVEL = 0.125;
+// altitude every SKY_STEP across one day from `start`, and every crossing of `levels`
+function scanDay(fn, start, lat, lon, levels) {
+  const alt = [], ev = [];
+  for (let t = start; t <= start + DAY_MS; t += SKY_STEP) alt.push(fn(t, lat, lon).alt);
+  for (let i = 1; i < alt.length; i++) for (const h of levels) {
+    const a = alt[i - 1] - h, b = alt[i] - h;
+    if ((a < 0) !== (b < 0)) ev.push({ h, up: b > a, t: start + (i - 1 + a / (a - b)) * SKY_STEP });
+  }
+  return { alt, ev: ev.sort((x, y) => x.t - y.t) };
+}
+const durText = ms => { const m = Math.round(Math.abs(ms) / 60000); return (m >= 60 ? Math.floor(m / 60) + "h " : "") + (m % 60) + "m"; };
+
+let skyMin = -1;   // minute last drawn: tickClock redraws once a minute
+function renderSky() {
+  if (offscreen("sky")) return;
+  const t = TILES.sky, city = getCity(), now = Date.now();
+  skyMin = Math.floor(now / 60000);
+  t.body.textContent = ""; t.body.classList.add("skybody");
+  if (!city) {
+    t.meta.textContent = "no city";
+    t.body.append(el("div", "dim", "set a city in the weather tile: sunrise, sunset, twilight and the moon are worked out for it"));
+    return;
+  }
+  const { lat, lon } = city;
+  // the forecast carries the city's UTC offset; until it has loaded, use the browser's
+  const off = weatherData && weatherData.utc_offset_seconds != null ? weatherData.utc_offset_seconds * 1000 : -new Date().getTimezoneOffset() * 60000;
+  const day0 = Math.floor((now + off) / DAY_MS) * DAY_MS - off;
+  const hm = ms => { if (ms == null) return "—"; const d = new Date(ms + off); return pad(d.getUTCHours()) + ":" + pad(d.getUTCMinutes()); };
+  const today = scanDay(sunAltAz, day0, lat, lon, SUN_LEVELS), moon = scanDay(moonAltAz, day0, lat, lon, [MOON_LEVEL]);
+  const yest = scanDay(sunAltAz, day0 - DAY_MS, lat, lon, [-0.833]), tom = scanDay(sunAltAz, day0 + DAY_MS, lat, lon, SUN_LEVELS);
+  const at = (s, h, up) => (s.ev.find(e => e.h === h && e.up === up) || {}).t;
+  const dayLen = s => s.alt.slice(0, -1).filter(a => a > -0.833).length * SKY_STEP;   // time above the horizon
+  const sun = sunAltAz(now, lat, lon), mo = moonAltAz(now, lat, lon), mp = moonPhase();
+  const maxAlt = Math.max(...today.alt), noonI = today.alt.indexOf(maxAlt);
+
+  // chart: sun path (solid) and moon path (dashed) over the day, with the horizon in the middle
+  const scale = Math.max(10, ...today.alt.map(Math.abs), ...moon.alt.map(Math.abs));
+  const y = a => 50 - a / scale * 46, n = today.alt.length - 1;
+  const pts = arr => arr.map((a, i) => (i * 1440 / n).toFixed(1) + "," + y(a).toFixed(1)).join(" ");
+  const chart = el("div", "sky-chart"), plot = el("div", "sky-plot");
+  chart.append(plot);
+  plot.innerHTML = '<svg viewBox="0 0 1440 100" preserveAspectRatio="none"><line class="p-hz" x1="0" y1="50" x2="1440" y2="50"/>' +
+    '<polyline class="p-moon" points="' + pts(moon.alt) + '"/><polyline class="p-sun" points="' + pts(today.alt) + '"/></svg>';
+  // bar: the light at each moment (night, astronomical, nautical and civil twilight, golden hour, day)
+  const band = a => a >= 6 ? "day" : a >= -0.833 ? "gold" : a >= -6 ? "civil" : a >= -12 ? "naut" : a >= -18 ? "astro" : "night";
+  const stops = []; let from = 0;
+  for (let i = 1; i <= n; i++) {
+    if (i === n || band(today.alt[i]) !== band(today.alt[from])) {
+      stops.push("var(--sky-" + band(today.alt[from]) + ") " + (from / n * 100).toFixed(2) + "% " + (i / n * 100).toFixed(2) + "%");
+      from = i;
+    }
+  }
+  const bar = el("div", "sky-bar"); bar.style.background = "linear-gradient(90deg, " + stops.join(", ") + ")";
+  chart.append(bar);
+  const x = ((now - day0) / DAY_MS * 100).toFixed(2) + "%";
+  const line = el("div", "sky-now"); line.style.left = x;
+  const sd = el("div", "sky-dot"); sd.style.left = x; sd.style.top = y(sun.alt).toFixed(1) + "%";   // y is 0-100, like the plot
+  sd.title = "sun " + sun.alt.toFixed(1) + "°";
+  const md = el("div", "sky-dot moon"); md.style.left = x; md.style.top = y(mo.alt).toFixed(1) + "%";
+  md.title = "moon " + mo.alt.toFixed(1) + "°";
+  plot.append(md, sd); chart.append(line);
+  const hours = el("div", "sky-hours"); ["00", "06", "12", "18", "24"].forEach(h => hours.append(el("span", null, h)));
+
+  const kv = el("div", "kv"), add = (k, v, cls) => { const s = el("span", cls, v); kv.append(el("span", null, k), s); return s; };
+  const rise = at(today, -0.833, true), set = at(today, -0.833, false);
+  add("sun", sun.alt.toFixed(1) + "° · " + Math.round(sun.az) + "° " + compass(sun.az));
+  if (rise == null && set == null) add("day", maxAlt > 0 ? "sun up all day" : "sun doesn't rise today");
+  else {
+    const len = dayLen(today), diff = len - dayLen(yest);
+    add("day", hm(rise) + " → " + hm(set) + " · " + durText(len) + (Math.abs(diff) >= 60000 ? " (" + (diff > 0 ? "+" : "−") + durText(diff) + ")" : ""));
+  }
+  add("noon", hm(day0 + noonI * SKY_STEP) + " · " + maxAlt.toFixed(1) + "° high");
+  const gm = [rise, at(today, 6, true)], ge = [at(today, 6, false), set];
+  if (maxAlt > -0.833 && maxAlt < 6) add("golden", "all day (sun stays below 6°)");
+  else if (rise != null || set != null) add("golden", (gm[0] != null ? hm(gm[0]) + "–" + hm(gm[1]) + " · " : "") + (ge[1] != null ? hm(ge[0]) + "–" + hm(ge[1]) : ""));
+  add("dawn", [-18, -12, -6].map(h => hm(at(today, h, true))).join(" · ")).title = "astronomical · nautical · civil";
+  add("dusk", [-6, -12, -18].map(h => hm(at(today, h, false))).join(" · ")).title = "civil · nautical · astronomical";
+  const mr = at(moon, MOON_LEVEL, true), ms = at(moon, MOON_LEVEL, false);
+  add("moon", mp.glyph + " " + mp.illum + "% · " + (mr == null && ms == null ? (moon.alt[0] > MOON_LEVEL ? "up all day" : "not up today")
+    : "rise " + hm(mr) + " · set " + hm(ms)));
+
+  // header: the next sun event, counting down
+  const next = [...today.ev, ...tom.ev].find(e => e.t > now);
+  t.meta.textContent = next ? SUN_EVENTS[String(next.h)][next.up ? 0 : 1] + " in " + durText(next.t - now) : city.name;
+  t.meta.title = city.name;
+  t.body.append(chart, hours, kv);
+}
+
+/* ---- iss: live position of the International Space Station (api.wheretheiss.at) ---- */
+// Land on a 2° grid from Natural Earth 110m (public domain): 180 x 90 cells, one bit each, row 0 at 90°N, column 0 at 180°W
+const LAND_B64 = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB/+A//gAAAAAAAAAAAAAAAAAAAAAAA///////AAHgBwAADgAAAAAAAAAAAGf//////4AB/gAAAAD+AAAAAAAAAABzG/4////4AAZAAAOAAPwAAAAAAAAAAfm/wA///wAAAAADwAf/4AP4AAAAAAH/3/8AP//wAAAAAODj///+HgAAgH4AD/73/wP//gAAA8AMH///////wBg/////7934H//AAAP/gL//////////+f//////3+H/wAAA//7///////////8///////n+H8A+AB+/////////////Cf/////508D8AAAH//////////////Af/////gHgB4AAAP7////////////4AHoP///wH+AAAAGP4///////////cAADwB///8H+AAAAGD7/////////8A8AAcAA////v/wAAAfDv/////////4B4AAAABf///v/wAAAbv///////////AwAAAAAP/////4AAAH////////////AgAAAAAP////+8AAAH///////////9AAAAAAAD/////MAAAD///////////9AAAAAAAD/////AAAAB//7/f//////5AAAAAAAD////gAAAAf9vwPf//////zgAAAAAAD////gAAAAfi///v/////+CAAAAAAAD///+AAAAAfCLf/v/////cCAAAAAAAD///8AAAAAf/zf///////mOAAAAAAAB///8AAAAAP/Ai///////H+AAAAAAAAf//4AAAAAf/zB///////hgAAAAAAAAf//wAAAAAf//////////hAAAAAAAAAP/swAAAAA/////f/////gAAAAAAAAAP/A4AAAAB///+/v/////gAAAAAAAAAD/AQAAAAD/////3/////gAAAAAAAAAA+A4AAAAD////f/D///+gAAAAAAAAAAfGOAAAAH//////B/z/wAAAAAAAgAAAf+B4AAAD////v+A/h+wAAAAAAAAAAAH8AAAAAH////38A/B/AgAAAAAAAAAAAfgAAAAH/////wAcAfggAAAAAAAAAAAHgAAAAH/////AAcAfg4AAAAAAAAAAABj7AAAD/////wAMAXhYAAAAAAAAAAAA//AAAB/////wAOASBYAAAAAAAAAAAAX/gAAB/////gACAYCcAAAAAAAAAAAAH/8AAAfP///gAAAsHAAAAAAAAAAAAAP/+AAAAB///AAAA8eAAAAAAAAAAAAAP/+AAAAD//+AAAAc+yAAAAAAAAAAAAf//wAAAD//4AAAAM/hgAAAAAAAAAAAf//+AAAB//4AAAAOfn/AAAAAAAAAAAf///gAAB//wAAAAGAQfsAAAAAAAAAAf///gAAA//wAAAAB4AXxwAAAAAAAAAP///gAAA//wAAAAAH8DYIAAAAAAAAAH///AAAA//wAAAAAAAhEAAAAAAAAAAH//+AAAA//4gAAAAAB5AAAAAAAAAAAD//+AAAA//5gAAAAAPxgBAAAAAAAAAB//+AAAA//zgAAAAAf/gBBAAAAAAAAAf/8AAAA//DgAAAAA//wAAAAAAAAAAAf/8AAAA//HgAAAAH//4CAAAAAAAAAAf/4AAAAf/HAAAAAH//8AAAAAAAAAAA//gAAAAf/DAAAAAP//+AAAAAAAAAAA//AAAAAf+AAAAAAP//+AAAAAAAAAAA//AAAAAP8AAAAAAH//+AAAAAAAAAAA/+AAAAAP8AAAAAAH//+AAAAAAAAAAA/8AAAAAH4AAAAAAH4f8AAAAAAAAAAB/4AAAAAGAAAAAAADAf8AIAAAAAAAAB/wAAAAAAAAAAAAAAAD4AEAAAAAAAAB/gAAAAAAAAAAAAAAABwAGAAAAAAAAB+AAAAAAAAAAAAAAAAAwAOAAAAAAAAB+AAAAAAAAAAAAAAAAAwAYAAAAAAAAD8AAAAAAAAAAAAAAAAAABwAAAAAAAAD4AAAAAAAAAAAAAAAAAAAgAAAAAAAAD4AAAAAAAAAACAAAAAAAAAAAAAAAAADxgAAAAAAAAAAAAAAAAAAAAAAAAAAABwAAAAAAAAAAAAAAAAAAAAAAAAAAAAA4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAwAAAAAAAAAAAAAAAAAAAAAAAAAAAADAAAAAAAAAAAAAAAAQAAAAAAAAAAAAMAAAAAAAAA/AB/////gAAAAAAAAAAAuAAAAAAADv/+P//////gAAAAAAAAAD/AAAA//////8////////wAAAAPAO/Z/AAAD///////////////wAAB//////+AAAP//////////////+AAB///////gAAP///////////////8AAP//////8AD4/////////////////AAA////////Hn////////////////4AAAf//////////////////////////g//////////////////////////////////////////////////////////////////////////////////////////";
+let landBits = null;
+const isLand = (r, c) => {
+  landBits = landBits || Uint8Array.from(atob(LAND_B64), ch => ch.charCodeAt(0));
+  const i = r * 180 + c; return (landBits[i >> 3] >> (7 - (i & 7))) & 1;
+};
+const ISS_API = "https://api.wheretheiss.at/v1";
+let iss = store.get("iss_cache", null) || { pos: null, track: [], trackT: 0, over: null, overT: 0 };
+let issErr = false, issBusy = false;
+const pause = ms => new Promise(r => setTimeout(r, ms));
+const issShown = () => TILES.iss && !TILES.iss.node.classList.contains("hidden");
+
+async function loadIss() {
+  if (issBusy) return;
+  issBusy = true;
+  try {
+    const p = await fetchT(ISS_API + "/satellites/25544", 6000);
+    iss.pos = { lat: p.latitude, lon: p.longitude, alt: p.altitude, vel: p.velocity, sun: p.visibility === "daylight", fp: p.footprint, t: p.timestamp * 1000 };
+    issErr = false;
+    renderIss();
+    // the API allows about one request a second: space out the occasional extra lookups
+    if (Date.now() - iss.overT > 60000) {
+      iss.overT = Date.now(); await pause(1100);
+      try {
+        const o = await fetchT(ISS_API + "/coordinates/" + p.latitude.toFixed(3) + "," + p.longitude.toFixed(3), 6000);
+        iss.over = o.country_code && o.country_code !== "??" ? o.country_code : null;
+      } catch (_) {}
+    }
+    if (Date.now() - iss.trackT > 10 * 60000) {   // ground track: 50 min back to 45 min ahead, every 5 min
+      const now = Math.floor(Date.now() / 1000), ts = k => Array.from({ length: 10 }, (_, i) => now + (k + i) * 300).join(",");
+      await pause(1100); const a = await fetchT(ISS_API + "/satellites/25544/positions?timestamps=" + ts(-10), 6000);
+      await pause(1100); const b = await fetchT(ISS_API + "/satellites/25544/positions?timestamps=" + ts(0), 6000);
+      iss.track = [...a, ...b].map(q => [q.latitude, q.longitude, q.timestamp * 1000]); iss.trackT = Date.now();
+    }
+    store.set("iss_cache", iss);
+  } catch (_) { issErr = true; }
+  issBusy = false;
+  renderIss();
+}
+function issTick() { if (issShown() && !document.hidden) loadIss(); }
+
+const regionName = cc => { try { return new Intl.DisplayNames(["en"], { type: "region" }).of(cc); } catch (_) { return cc; } };
+const latText = v => Math.abs(v).toFixed(1) + "°" + (v >= 0 ? "N" : "S"), lonText = v => Math.abs(v).toFixed(1) + "°" + (v >= 0 ? "E" : "W");
+// great-circle distance in km
+function kmBetween(a1, o1, a2, o2) {
+  const p1 = a1 * RAD, p2 = a2 * RAD, dp = p2 - p1, dl = (o2 - o1) * RAD;
+  const h = Math.sin(dp / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+function renderIss() {
+  if (offscreen("iss")) return;
+  const t = TILES.iss, p = iss.pos;
+  if (!t.body.querySelector(".iss-map")) {   // built once, so the dot can glide between fixes
+    t.body.textContent = ""; t.body.classList.add("issbody");
+    const map = el("div", "iss-map"); map.append(el("canvas"), el("div", "iss-dot"));
+    t.body.append(map, el("div", "kv"));
+    new ResizeObserver(() => drawIss(true)).observe(map);
+  }
+  drawIss(false);
+  const kv = t.body.querySelector(".kv"); kv.textContent = "";
+  const add = (k, v, cls) => kv.append(el("span", null, k), el("span", cls, v));
+  if (!p) {
+    t.meta.textContent = issErr ? "offline" : "loading…";
+    add("iss", issErr ? "can't reach api.wheretheiss.at" : "fetching position…", issErr ? "alert" : "dim");
+    return;
+  }
+  add("pos", latText(p.lat) + " " + lonText(p.lon) + " · " + (iss.over ? "over " + regionName(iss.over) : "over open sea"));
+  add("alt", Math.round(p.alt) + " km · " + Math.round(p.vel).toLocaleString("en-GB") + " km/h");
+  add("light", p.sun ? "in sunlight" : "in Earth's shadow");
+  const city = getCity();
+  if (city) {
+    const km = kmBetween(city.lat, city.lon, p.lat, p.lon), inView = km < p.fp / 2;
+    add("you", Math.round(km).toLocaleString("en-GB") + " km from " + city.name + (inView ? " · above your horizon" : ""), inView ? "acc" : null);
+  }
+  const age = Date.now() - p.t;
+  t.meta.textContent = issErr || age > 60000 ? "last fix " + agoLong(p.t / 1000) : "live · " + CONFIG.iss.everySec + "s";
+  t.meta.classList.toggle("alert", issErr);
+}
+
+// Dotted map (land lit by day, dim at night), ground track, the area that can see the station, and you.
+function drawIss(resized) {
+  const map = TILES.iss.body.querySelector(".iss-map"); if (!map) return;
+  const cv = map.firstChild, dot = map.lastChild, W = map.clientWidth, H = map.clientHeight;
+  if (!W || !H) return;
+  const dpr = window.devicePixelRatio || 1;
+  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  const mw = Math.min(W, H * 2), mh = mw / 2, ox = (W - mw) / 2, oy = (H - mh) / 2;
+  const X = lon => ox + (lon + 180) / 360 * mw, Y = lat => oy + (90 - lat) / 180 * mh;
+  const g = cv.getContext("2d"), css = getComputedStyle(document.documentElement);
+  const text = css.getPropertyValue("--text").trim(), accent = css.getPropertyValue("--accent").trim();
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+
+  // land dots, grouped by light so each group is one fill
+  const s = subsolar(Date.now()), sd = s.lat * RAD, r = Math.max(0.7, mw / 180 * 0.32);
+  const groups = [[], [], []];   // day, twilight, night
+  for (let row = 0; row < 90; row++) {
+    const lat = (89 - row * 2) * RAD, a = Math.sin(lat) * Math.sin(sd), b = Math.cos(lat) * Math.cos(sd);
+    for (let col = 0; col < 180; col++) {
+      if (!isLand(row, col)) continue;
+      const lon = -179 + col * 2, sunAlt = Math.asin(a + b * Math.cos((lon - s.lon) * RAD)) / RAD;
+      groups[sunAlt > 0 ? 0 : sunAlt > -12 ? 1 : 2].push(X(lon), Y(89 - row * 2));
+    }
+  }
+  g.fillStyle = text;
+  [0.62, 0.34, 0.16].forEach((alpha, gi) => {
+    const pts = groups[gi]; g.globalAlpha = alpha; g.beginPath();
+    for (let i = 0; i < pts.length; i += 2) { g.moveTo(pts[i] + r, pts[i + 1]); g.arc(pts[i], pts[i + 1], r, 0, 2 * Math.PI); }
+    g.fill();
+  });
+
+  // a line through [lat, lon] points, broken where it wraps round the map edge
+  const path = pts => {
+    g.beginPath();
+    pts.forEach(([la, lo], i) => { const jump = i && Math.abs(lo - pts[i - 1][1]) > 180; g[i && !jump ? "lineTo" : "moveTo"](X(lo), Y(la)); });
+    g.stroke();
+  };
+  const p = iss.pos;
+  if (p) {
+    const now = Date.now(), track = iss.track.filter(q => q[2] < now - 30000 || q[2] > now + 30000);
+    g.lineWidth = 1; g.strokeStyle = text;
+    g.globalAlpha = 0.35; g.setLineDash([]); path([...track.filter(q => q[2] < now), [p.lat, p.lon]]);
+    g.strokeStyle = accent; g.globalAlpha = 0.8; g.setLineDash([3, 3]); path([[p.lat, p.lon], ...track.filter(q => q[2] > now)]);
+    // footprint: everywhere the station is above the horizon (a small circle around it)
+    const d = p.fp / 2 / 6371, la1 = p.lat * RAD, circle = [];
+    for (let deg = 0; deg <= 360; deg += 6) {
+      const th = deg * RAD, la2 = Math.asin(Math.sin(la1) * Math.cos(d) + Math.cos(la1) * Math.sin(d) * Math.cos(th));
+      const lo2 = p.lon + Math.atan2(Math.sin(th) * Math.sin(d) * Math.cos(la1), Math.cos(d) - Math.sin(la1) * Math.sin(la2)) / RAD;
+      circle.push([la2 / RAD, (lo2 + 540) % 360 - 180]);
+    }
+    g.setLineDash([]); g.strokeStyle = accent; g.globalAlpha = 0.45; path(circle);
+  }
+  const city = getCity();
+  if (city) {   // you: a small cross
+    const cx = X(city.lon), cy = Y(city.lat);
+    g.globalAlpha = 0.9; g.strokeStyle = text; g.beginPath();
+    g.moveTo(cx - 3, cy); g.lineTo(cx + 3, cy); g.moveTo(cx, cy - 3); g.lineTo(cx, cy + 3); g.stroke();
+  }
+  g.globalAlpha = 1;
+
+  dot.style.display = p ? "" : "none";
+  if (p) {
+    const nx = X(p.lon), ny = Y(p.lat), old = parseFloat(dot.style.left);
+    // glide between fixes, but jump on resize or when wrapping round the map edge
+    if (resized || isNaN(old) || Math.abs(nx - old) > mw / 2) { dot.style.transition = "none"; dot.offsetWidth; }
+    dot.style.left = nx + "px"; dot.style.top = ny + "px";
+    if (dot.style.transition) requestAnimationFrame(() => { dot.style.transition = ""; });
+    dot.classList.toggle("stale", issErr || Date.now() - p.t > 60000);
+  }
+}
+
+/* ---- exposure: what the internet can see of your connection ----
+   Your public IPv4 / IPv6 (api.ipify.org) looked up in Shodan InternetDB (free, no key): open ports,
+   reverse-DNS names, tags and known CVEs from Shodan's own scans, which can be days or weeks old.
+   Only your own addresses are sent, to services that see them anyway when you connect. */
+let expo = store.get("expo_cache", null) || { v4: null, v6: null, ipT: 0, hosts: {}, changed: null };
+let expoErr = false, expoBusy = false;
+
+async function internetDb(ip) {
+  try {
+    const d = await fetchT("https://internetdb.shodan.io/" + encodeURIComponent(ip), 8000);
+    return { ports: d.ports || [], vulns: d.vulns || [], hostnames: d.hostnames || [], tags: d.tags || [], cpes: d.cpes || [] };
+  } catch (e) {
+    if (e.message === "HTTP 404") return { ports: [], vulns: [], hostnames: [], tags: [], cpes: [] };   // nothing known about it
+    throw e;
+  }
+}
+
+async function loadExposure(force = false, quiet = false) {
+  const c = CONFIG.exposure, now = Date.now();
+  const dbStale = ip => !expo.hosts[ip] || now - expo.hosts[ip].t > c.cacheMin * 60000;
+  if (!force && now - expo.ipT < c.ipMin * 60000 && ![expo.v4, expo.v6].filter(Boolean).some(dbStale)) return quiet ? undefined : renderExposure();
+  if (expoBusy || (quiet && !attempt("exposure"))) return;
+  expoBusy = true; renderExposure();
+  const getIp = async u => { try { return (await fetchT(u, 6000)).ip || null; } catch (_) { return null; } };
+  const [v4, v6] = await Promise.all([getIp("https://api.ipify.org?format=json"), getIp("https://api6.ipify.org?format=json")]);
+  if (!v4 && !v6) expoErr = true;
+  else {
+    expoErr = false;
+    if (expo.ipT && (v4 !== expo.v4 || (v6 && v6 !== expo.v6))) expo.changed = { t: now, from: [expo.v4, expo.v6].filter(Boolean) };
+    expo.v4 = v4; expo.v6 = v6; expo.ipT = now;
+    for (const ip of [v4, v6].filter(Boolean)) {
+      if (!force && !dbStale(ip)) continue;
+      try {
+        const prev = expo.hosts[ip], d = await internetDb(ip);
+        d.t = now; d.fresh = prev ? d.ports.filter(x => !prev.ports.includes(x)) : [];   // ports not open at the last check
+        expo.hosts[ip] = d;
+      } catch (_) { if (expo.hosts[ip]) expo.hosts[ip].err = true; }
+    }
+    // forget addresses that are no longer ours
+    Object.keys(expo.hosts).forEach(ip => { if (ip !== v4 && ip !== v6) delete expo.hosts[ip]; });
+    store.set("expo_cache", expo);
+  }
+  expoBusy = false;
+  renderExposure();
+}
+
+function renderExposure() {
+  if (offscreen("exposure")) return;
+  const t = TILES.exposure; t.body.textContent = ""; t.body.classList.add("exbody");
+  const ips = [["ipv4", expo.v4], ["ipv6", expo.v6]];
+  if (!expo.v4 && !expo.v6) {
+    t.meta.textContent = expoBusy ? "checking…" : "offline";
+    t.body.append(el("div", expoBusy ? "dim" : "alert", expoBusy ? "looking up your public address…" : "can't reach api.ipify.org (offline?)"));
+    return;
+  }
+  let open = 0, flagged = false;
+  ips.forEach(([label, ip]) => {
+    const box = el("div", "linkcat"); box.append(el("h4", null, "─ " + label));
+    const kv = el("div", "kv"), add = (k, v, cls) => { const s = el("span", cls); s.append(v); kv.append(el("span", null, k), s); return s; };
+    if (!ip) { add("addr", label === "ipv6" ? "none (no IPv6 on this connection)" : "none", "dim"); box.append(kv); t.body.append(box); return; }
+    const ipEl = el("span", "ex-ip" + (CONFIG.exposure.blurIp ? " blur" : ""), ip);
+    ipEl.title = "click to copy";
+    ipEl.onclick = () => navigator.clipboard && navigator.clipboard.writeText(ip).then(() => { t.meta.textContent = "copied"; }, () => {});
+    add("addr", ipEl);
+    const h = expo.hosts[ip];
+    if (!h) add("scan", expoBusy ? "checking…" : "not checked yet", "dim");
+    else {
+      if (h.hostnames.length) add("rdns", h.hostnames.slice(0, 3).join(", "));
+      const ports = el("span");
+      if (!h.ports.length) ports.append(el("span", "ex-ok", "none seen ✓"));
+      h.ports.forEach((port, i) => { if (i) ports.append(" · "); ports.append(el("span", h.fresh.includes(port) ? "ex-new" : null, String(port))); });
+      if (h.fresh.length) { ports.append(el("span", "alert", "  new since last check")); flagged = true; }
+      add("ports", ports); open += h.ports.length;
+      if (h.vulns.length) {
+        const v = el("span");
+        h.vulns.slice(0, 6).forEach((id, i) => {
+          if (i) v.append(" ");
+          const a = el("a", "alert", id); a.href = "https://nvd.nist.gov/vuln/detail/" + encodeURIComponent(id); a.target = "_blank"; a.rel = "noopener"; v.append(a);
+        });
+        if (h.vulns.length > 6) v.append(el("span", "dim", " +" + (h.vulns.length - 6) + " more"));
+        add("cves", v); flagged = true;
+      }
+      if (h.tags.length) add("tags", h.tags.join(", "));
+      if (h.cpes.length) add("seen", h.cpes.slice(0, 4).map(x => x.replace(/^cpe:\/a?:?/, "")).join(", "), "dim");
+      const src = el("a", null, "internetdb"); src.href = "https://internetdb.shodan.io/" + encodeURIComponent(ip); src.target = "_blank"; src.rel = "noopener";
+      const when = el("span", "dim"); when.append("checked " + agoLong(h.t / 1000) + (h.err ? " · refresh failed" : "") + " · ", src);
+      add("", when);
+    }
+    box.append(kv); t.body.append(box);
+  });
+  if (expo.changed && Date.now() - expo.changed.t < 86400000) {
+    t.body.append(el("div", "alert", "your address changed " + agoLong(expo.changed.t / 1000)));
+  }
+  t.meta.textContent = (expoBusy ? "checking… · " : "") + (open ? open + " open port" + (open > 1 ? "s" : "") : "nothing open") + (expoErr ? " · offline" : "");
+  t.meta.classList.toggle("alert", flagged || expoErr);
 }
 
 /* ---- cve: CISA KEV + NVD ---- */
@@ -1299,11 +1720,12 @@ function updateNet() {
   p.classList.toggle("net-on", on); p.classList.toggle("net-off", !on);
   p.lastChild.textContent = on ? "online" : "offline";
 }
-window.addEventListener("online", () => { updateNet(); loadWeather(); loadSpace(); loadCve(); loadFeeds(); });   // refresh stale data on reconnect
+window.addEventListener("online", () => { updateNet(); loadWeather(); loadSpace(); loadCve(); loadFeeds(); loadExposure(true); issTick(); });   // refresh stale data on reconnect
 window.addEventListener("offline", updateNet);
 function tickClock() {
   const n = new Date();
   if (n.toDateString() !== calDay) renderCal(); else tickZones(n);
+  if (Math.floor(n / 60000) !== skyMin) renderSky();
   $("#pill-date").lastChild.textContent = n.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }).toLowerCase().replace(",", "");
   $("#pill-clock").lastChild.textContent = pad(n.getHours()) + ":" + pad(n.getMinutes()) + (CONFIG.clockSeconds ? ":" + pad(n.getSeconds()) : "");
 }
@@ -1663,7 +2085,7 @@ $("#cmdin").addEventListener("keydown", e => { if (e.key === "Enter") { runComma
 $("#help").addEventListener("click", () => $("#help").classList.remove("on"));
 
 /* ---- settings dialog ---- */
-const RESET_KEYS = ["tag", "layout", "focus", "hidden", "added", "order", "sizes", "accent", "conv", "wx_city", "read", "feeds_cache", "feeds_fetching_lock", "sw_cache", "cve_cache"];
+const RESET_KEYS = ["tag", "layout", "focus", "hidden", "added", "order", "sizes", "accent", "conv", "wx_city", "read", "feeds_cache", "feeds_fetching_lock", "sw_cache", "cve_cache", "iss_cache", "expo_cache"];
 function openSettings() { $("#reset-confirm").classList.remove("on"); $("#settings").classList.add("on"); }
 function closeSettings() { $("#settings").classList.remove("on"); }
 $("#cog").addEventListener("click", openSettings);
@@ -1683,11 +2105,13 @@ $("#reset-yes").addEventListener("click", () => {
 /* ======================================================================
    boot
    ====================================================================== */
-makeTile("feed", CONFIG.icons.feed, "feed");
-TILES.feed.body.addEventListener("scroll", e => { if (e.target.offsetParent) feedTop = e.target.scrollTop; }, { passive: true }); makeTile("weather", CONFIG.icons.weather, "weather"); makeTile("links", CONFIG.icons.links, "links");
+makeTile("feed", CONFIG.icons.feed, "feed"); makeTile("weather", CONFIG.icons.weather, "weather"); makeTile("links", CONFIG.icons.links, "links");
 makeTile("cal", CONFIG.icons.cal, "calendar"); makeTile("notes", CONFIG.icons.notes, "notes");
 makeTile("convert", CONFIG.icons.convert, "convert"); makeTile("space", CONFIG.icons.space, "space weather"); makeTile("cve", CONFIG.icons.cve, "cve");
-Object.assign(RENDER, { feed: renderFeed, space: renderSpace, cve: renderCve });
+makeTile("iss", CONFIG.icons.iss, "iss"); makeTile("sky", CONFIG.icons.sky, "sky"); makeTile("exposure", CONFIG.icons.exposure, "exposure");
+TILES.feed.body.addEventListener("scroll", e => { if (e.target.offsetParent) feedTop = e.target.scrollTop; }, { passive: true });
+Object.assign(RENDER, { feed: renderFeed, space: renderSpace, cve: renderCve, sky: renderSky, exposure: renderExposure,
+  iss: () => { renderIss(); issTick(); } });
 buildPills(); buildSwatches(); applyAccent(store.get("accent", CONFIG.accents[0][1]));
 renderLinks(); renderCal(); renderNotes(); renderConvert();
 if (S.tag >= CONFIG.tags.length) S.tag = 0;
@@ -1702,6 +2126,10 @@ loadWeather();
 loadSpace();
 loadCve();
 loadFeeds();
+loadExposure();
+renderSky();
+renderIss(); issTick();   // draws from cache (or marks it to draw when its tag is shown), then fetches if on screen
+setInterval(issTick, CONFIG.iss.everySec * 1000);
 // Tick on the second, or on the minute boundary (not every 15 s, which could show a minute up to 15 s late)
 if (CONFIG.clockSeconds) setInterval(tickClock, 1000);
 else setTimeout(() => { tickClock(); setInterval(tickClock, 60000); }, 60000 - Date.now() % 60000 + 50);
@@ -1711,10 +2139,10 @@ setInterval(tickFeedAges, 120000);
 // refresh slipped a whole interval). Also catch up as soon as a background tab is shown again.
 function refreshStale() {
   if (document.hidden) return;   // background tab: caught up by visibilitychange when shown
-  loadWeather(true); loadSpace(false, true); loadCve(false, true); loadFeeds(false, true);
+  loadWeather(true); loadSpace(false, true); loadCve(false, true); loadFeeds(false, true); loadExposure(false, true);
 }
 setInterval(refreshStale, 60000);
-document.addEventListener("visibilitychange", () => { if (!document.hidden) { tickClock(); refreshStale(); } });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { tickClock(); refreshStale(); issTick(); } });
 </script>
 </body>
 </html>
