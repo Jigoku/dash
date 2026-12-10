@@ -1,6 +1,6 @@
 # dash
 
-A single-file, keyboard-driven start page. No build step, no server, no extensions.
+A keyboard-driven start page. No build step, no server, no extensions.
 
 Try it here: https://jigoku.github.io/dash/
 
@@ -10,7 +10,22 @@ Open `index.html` directly, or set it as your Firefox homepage:
 
 Settings > Home > Homepage and new windows > Custom URLs > `file:///home/YOU/devel/dash/index.html`
 
-Everything is configured in the `CONFIG` object in the script block of `index.html`.
+Everything is configured in the `CONFIG` object in `js/config.js`.
+
+### Files
+
+Plain scripts (no modules, so `file://` works) sharing one global scope, loaded in order by `index.html`:
+
+- `style.css`: all styles
+- `js/config.js`: `CONFIG`, the only file most people need to edit
+- `js/core.js`: helpers (`$`, `el`, `store`, `safeUrl`, `ago`, `fetchT`…), state `S`, `TILES`, `makeTile`
+- `js/data/land.js`: land/sea bitmap for the iss map (generated data)
+- `js/tiles/*.js`: one file per tile (feed, weather, space, sky, iss, exposure, cve, convert, links, calendar, notes); `corsFetch` is in `space.js`
+- `js/wibar.js`: top bar (tags, tile toggles, pills)
+- `js/layout.js`: layouts, focus, tile drag and swap
+- `js/resize.js`: dragging and keyboard resizing of tile edges
+- `js/keys.js`: command line, keybinds, settings dialog
+- `js/boot.js`: creates the tiles and starts everything; it loads last
 
 ## Keybinds
 
@@ -162,7 +177,7 @@ Times are in the city's own time zone (taken from the weather forecast). Polar d
 
 The `convert` tile (`⇄`) lives on the `tools` tag (key `5`). Pick a category (temperature, length, weight, volume, speed), type a value, and choose the from and to units; the result updates as you type, and a list below shows the value in every other unit of that category. The `⇄` button swaps the units, and clicking the result copies the number.
 
-Temperature covers °C, °F and K. Volume includes both UK and US pints, gallons and fluid ounces. Units are defined in `UNITS` in the script, so adding one is a single line. To open it on another tag, click its `⇄` icon in the top bar.
+Temperature covers °C, °F and K. Volume includes both UK and US pints, gallons and fluid ounces. Units are defined in `UNITS` in `js/tiles/convert.js`, so adding one is a single line. To open it on another tag, click its `⇄` icon in the top bar.
 
 ## Widget toggles
 
