@@ -98,6 +98,8 @@ function makeTile(id, glyph, label) {
   const body = el("div", "body");
   node.append(head, body);
   node.addEventListener("mousedown", () => setFocus(id));
+  // hover selects too, but not mid-drag, and not in max/stack where focus changes the layout
+  node.addEventListener("mouseenter", e => { if (!e.buttons && !solo() && id !== S.focus) setFocus(id); });
   TILES[id] = { node, body, meta: r };
   $("#grid").append(node);
   return TILES[id];
