@@ -12,6 +12,7 @@ function renderWibar() {
     b.title = tag.name; b.onclick = () => setTag(i); tl.append(b);
   });
   tl.append(el("span", null, currentTag().name)); tl.lastChild.id = "tagname";
+  tl.lastChild.style.minWidth = Math.max(...CONFIG.tags.map(t => t.name.length)) + "ch";   // same for switching tags
   const tk = $("#tasklist"); tk.textContent = "";
   const shown = shownIds();
   Object.keys(TILES).forEach(id => {
@@ -37,6 +38,8 @@ function buildPills() {
   });
   const lb = mk("pill-layout", "▤", "", true); lb.title = "cycle layout (space) · right-click goes back";
   lb.onclick = () => cycleLayout(1); lb.oncontextmenu = e => { e.preventDefault(); cycleLayout(-1); };
+  // fixed width (the font is monospace) so changing layout doesn't nudge the task icons
+  lb.lastChild.style.minWidth = Math.max(...CONFIG.tags.flatMap(t => t.layouts.map(l => l.name.length))) + "ch";
   updateNet(); tickClock();
 }
 function buildSwatches() {
