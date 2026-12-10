@@ -83,10 +83,21 @@ function swapWidgets(a, b) {
 // Title-bar drag: press on a tile's header, move past a few pixels, drop on another tile to swap them.
 // Esc cancels. Buttons and links in the header (like the weather city) still click normally.
 let tileDrag = null;
+// Native title tooltips can't be styled away, so park them while a drag is active.
+function stashTitles() {
+  document.querySelectorAll("[title]").forEach(n => { n.dataset.dragTitle = n.title; n.removeAttribute("title"); });
+}
+function restoreTitles() {
+  document.querySelectorAll("[data-drag-title]").forEach(n => {
+    if (!n.hasAttribute("title")) n.title = n.dataset.dragTitle;   // a re-render mid-drag may have set a newer one
+    delete n.dataset.dragTitle;
+  });
+}
 function endTileDrag(drop) {
   const d = tileDrag; if (!d) return;
   tileDrag = null;
   document.body.classList.remove("dragging");
+  if (d.active) restoreTitles();
   document.querySelectorAll(".drag-src, .drag-dst").forEach(n => n.classList.remove("drag-src", "drag-dst"));
   const lbl = $("#drag-label"); if (lbl) lbl.remove();
   if (drop && d.active && d.over) swapWidgets(d.id, d.over);
@@ -103,6 +114,7 @@ document.addEventListener("pointermove", e => {
     if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 5) return;   // a click, not a drag (yet)
     d.active = true;
     document.body.classList.add("dragging");
+    stashTitles();
     TILES[d.id].node.classList.add("drag-src");
     const lbl = el("div", null, (CONFIG.icons[d.id] || "") + " " + d.id); lbl.id = "drag-label"; document.body.append(lbl);
   }
