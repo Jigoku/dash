@@ -35,7 +35,8 @@ function buildPills() {
   [["pill-prev", "◂", "move focused widget to the previous slot  [", -1], ["pill-next", "▸", "move focused widget to the next slot  ]", 1]].forEach(([id, ic, title, dir]) => {
     const b = mk(id, ic, "", true); b.title = title; b.lastChild.remove(); b.onclick = () => moveWidget(dir);
   });
-  const lb = mk("pill-layout", "▤", "", true); lb.title = "cycle layout (space)"; lb.onclick = cycleLayout;
+  const lb = mk("pill-layout", "▤", "", true); lb.title = "cycle layout (space) · right-click goes back";
+  lb.onclick = () => cycleLayout(1); lb.oncontextmenu = e => { e.preventDefault(); cycleLayout(-1); };
   updateNet(); tickClock();
 }
 function buildSwatches() {

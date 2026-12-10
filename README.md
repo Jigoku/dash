@@ -88,7 +88,7 @@ Click the city name (or "set city") in the weather tile header, or the weather p
 
 ## Layouts
 
-`Space` cycles the layouts of the current tag. The home tag has three tiling layouts, generated for however many widgets are showing (so they keep working when you hide or add widgets):
+`Space` cycles the layouts of the current tag, as does clicking the layout button (`▤`) in the top bar; right-clicking it steps back through them. The home tag has three tiling layouts, generated for however many widgets are showing (so they keep working when you hide or add widgets):
 
 - **tile**: the feed (or first widget) as a large master on the left, the others stacked on the right. With more than three others, the stack becomes two columns.
 - **fair**: an even grid, as square as possible.

@@ -232,9 +232,9 @@ function applyLayout() {
   [...missed].forEach(id => { if (shown.includes(id) && !TILES[id].node.classList.contains("collapsed")) { missed.delete(id); RENDER[id](); } });
   renderWibar(); paintFocus();
 }
-function cycleLayout() {
+function cycleLayout(step = 1) {
   const n = currentTag().layouts.length;
-  S.layout[S.tag] = ((S.layout[S.tag] || 0) + 1) % n; store.set("layout", S.layout);
+  S.layout[S.tag] = (((S.layout[S.tag] || 0) + step) % n + n) % n; store.set("layout", S.layout);
   applyLayout();
 }
 function setTag(i) {
