@@ -1704,6 +1704,7 @@ function renderWibar() {
     b.append(el("span", "ti", CONFIG.icons[id] || ""), el("span", "tn", id));
     b.title = id + (on ? " · click to hide" : " · click to show");
     b.onclick = () => toggleTile(id);
+    if (on) b.onmouseenter = () => { if (id !== S.focus) setFocus(id); };   // hover an open widget's icon to select it
     tk.append(b);
   });
 }
